@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Faux jeu · écran central 911</title>
+<!-- Harness only: stands in for the game around ecp.js (a 2048×1024 car screen page, its models and calls).
+     ?style=a|b&app=home|map|music|set&mode=freeroam|timing&song=0|1&pc=<folder URL>&m=<m-file>
+     &taps=u:v,u:v… (one tap every 0.6 s, fractions of the screen's box) &calib=0-3 (the set-up target shown)
+     &autos=0 (no other cars) &fonts=<URL of a folder holding the game's acevoicons.ttf, for the real icons>
+     &chart=<URL of a folder holding the open world map's tiles as PNGs named as the game's> &route=0 (no GPS route)
+     &car=<car id>&page=<width>x<height> (another car's screen page; the 911's dashed box is then left out)
+     &trace=1 (the other cars' biggest frame-to-frame step and how many song texts are wider than their place, in the console) -->
+<style>
+  html, body { margin: 0; background: #000; }
+  body { position: relative; width: 2048px; height: 1024px; overflow: hidden; transform-origin: 0 0; }
+  .seen { position: absolute; left: 0; top: 128px; width: 2048px; height: 768px; outline: 4px dashed #ff2d6f; z-index: 200; pointer-events: none; }
+  #ecp .tile { outline: 3px solid rgba(255, 45, 111, .55); }  /* the game's tiles can't load here: show where they go */
+  #ecp .tsq { outline: 3px solid rgba(255, 45, 111, .55); }
+  body #ecp { font-family: 'ecp', 'Segoe UI', sans-serif; }  /* the game's Roboto (coui://) can't load here */
+  body #ecp { transition: none; }  /* headless screenshots would catch the fade-in */
+</style>
+</head>
+<body class="loaded">
+<div class="seen"></div>
+<script>
+  var q = new URLSearchParams(location.search);
+  var PAGE = (q.get('page') || '2048x1024').split('x').map(Number);
+  document.body.style.width = PAGE[0] + 'px';
+  document.body.style.height = PAGE[1] + 'px';
+  if (q.get('car')) document.querySelector('.seen').style.display = 'none';
+  window.ECP_CAR = q.get('car') || 'ks_porsche_992_gt3_rs';
+  window.ECP_BASE = '../app/ecp/';
+  window.ECP_STYLE = q.get('style') || 'a';
+  window.ECP_APP = q.get('app') || 'home';
+  var MODE = q.get('mode') || 'freeroam';
+  if (q.get('fonts')) window.ECP_FONTS = q.get('fonts');
+  if (q.get('chart')) window.ECP_CHART = q.get('chart');
+
+  // the car: game time, a place on the open world chart, turning slowly
+  var t0 = Date.now(), me = { coord_x: 1500, coord_y: -700, car_angle: 20 };
+  window.ModelCurrentCar = { time_of_day_hours: 18, time_of_day_minutes: 7, low_frequency: { electronics: { is_ignition_on: true } } };
+  setInterval(function () {
+    var a = me.car_angle * Math.PI / 180;
+    me.car_angle = (me.car_angle + 0.3) % 360;
+    me.coord_x += Math.sin(a) * 1.5;
+    me.coord_y -= Math.cos(a) * 1.5;
+    ModelCurrentCar.coord_x = me.coord_x; ModelCurrentCar.coord_y = me.coord_y; ModelCurrentCar.car_compass = me.car_angle;
+  }, 50);
+  // the game's lists may not be real Arrays
+  var listLike = function (a) { return Object.assign({ length: a.length }, a); };
+  // points of interest around the start, as ModelUIFreeRoamState.poi: a place name and a start gate the screen leaves out,
+  // a checkpoint and a finish drawn round, one hinted not yet found, one type without its own letter
+  var POI = listLike([['GasStation', 1560, -760], ['Restaurant', 1420, -650], ['Hotel', 1440, -800], ['CarGarage', 1620, -640],
+    ['ParkingLot', 1350, -720], ['Landmark', 1700, -820, true], ['Label', 1500, -600], ['TimeAttack_Start', 1550, -650],
+    ['TimeAttack', 1480, -900], ['Checkpoint', 1600, -700], ['SprintRace_Finish', 1300, -800], ['Speedtrap', 1650, -560]
+  ].map(function (p) { return { poi_type: p[0], pos_x: p[1], pos_z: p[2], hinted: !!p[3], is_discovered: false, name: p[0] }; }));
+  // the way to a place picked on the game's map, drawn as the game does (chart units, a straight start then curves)
+  var NAV = q.get('route') === '0' ? { state: 'Idle', svg_content: '' } : { state: 'OnRoute', svg_content:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="1280 -1560 720 960">\n  <path d="M 1500 -700 L 1520 -760 C 1540 -820, 1640 -800, 1660 -880 ' +
+    'C 1680 -960, 1560 -1000, 1500 -1040 C 1400 -1100, 1380 -1200, 1460 -1300 C 1540 -1400, 1760 -1380, 1900 -1500" fill="none" ' +
+    'stroke="#E31710" stroke-opacity="1" stroke-width="6"/>\n</svg>\n' };
+  // a track session: four cars round a circle on the map picture, the player's one focused
+  var cot = { __Type: 'UICarsOnTrackState', trackmap_offset_x: 0, trackmap_offset_y: 0, cars_on_track: [] };
+  setInterval(function () {
+    var t = (Date.now() - t0) / 1000;
+    cot.cars_on_track = listLike([0, 1, 2, 3].map(function (i) {
+      var a = t * 0.4 + i * 1.3;
+      return { car_number: i + 1, is_focused: i === 1, coord_x: 0.5 + 0.38 * Math.cos(a), coord_y: 0.5 + 0.3 * Math.sin(a), car_angle: 0 };
+    }));
+  }, 100);
+  var handlers = {};
+  window.engine = {
+    call: function (n) {
+      return Promise.resolve({ getModelUIState: { gamemode: MODE }, getModelCarsOnTrack: cot, getModelUIFreeRoamState: { poi: POI, navigation: NAV } }[n]);
+    },
+    on: function (n, cb) { handlers[n] = cb; return { clear: function () { delete handlers[n]; } }; }
+  };
+  window.ksUI = {
+    triggerUICommand: function (n) {
+      if (n === 'SeasonInfoRequestSeasonInfo') setTimeout(function () {
+        if (handlers.SeasonInfoResponseSeasonInfo) handlers.SeasonInfoResponseSeasonInfo({ sessions: listLike([{ is_current: false, track_item: { name: 'Brands Hatch', layout: 'Indy' } }, { is_current: true, track_item: { name: 'Imola', layout: 'GP' } }]) });
+      }, 100);
+    }
+  };
+  // the PC app's files (pc\ecp_pc.py): m-<n>.json five times a second, art-<id>.txt once per cover.
+  // ?pc=<folder URL>&m=<m-file>: that real file stands for every one, the covers come from that folder
+  var PC = q.get('pc'), M = q.get('m');
+  var TAPS = (q.get('taps') || '').split(',').filter(Boolean).map(function (p, i) {
+    var c = p.split(':');
+    return [t0 + 600 * (i + 1), +c[0], +c[1]];
+  });
+  function STATE() {
+    var now = Date.now(), v = q.get('song') === '0' ? {} : { title: 'Nuit sur l’A7, version longue qui dépasse', artist: 'Les Phares',
+      album: '', playing: true, pos: 64 + (now - t0) / 1000, dur: 212, at: now, art: 'faux' };
+    var taps = TAPS.filter(function (k) { return now >= k[0] && now - k[0] < 1000; });  // each listed for a second
+    if (taps.length) v.taps = taps;
+    if (q.get('calib')) v.calib = +q.get('calib');
+    if (MODE === 'freeroam' && q.get('autos') !== '0') {  // three other cars going straight at 20 m/s, sent once a second as the HUD does
+      v.autos = [[1540, -760, 30], [1460, -640, 200], [1600, -700, 95]].map(function (k, i) {
+        var s = 20 * Math.floor((now - t0) / 1000), a = k[2] * Math.PI / 180;
+        return [i + 7, Math.round(k[0] + s * Math.sin(a)), Math.round(k[1] - s * Math.cos(a)), k[2]].join(',');
+      }).join(' ');
+    }
+    return JSON.stringify(v);
+  }
+  var ART = (function () {
+    var c = document.createElement('canvas'), g = c.getContext('2d'), gr;
+    c.width = c.height = 120;
+    gr = g.createLinearGradient(0, 0, 120, 120);
+    gr.addColorStop(0, '#2ec4b6');
+    gr.addColorStop(1, '#1d3557');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 120, 120);
+    g.fillStyle = '#ffd166';
+    g.beginPath();
+    g.arc(60, 60, 30, 0, 7);
+    g.fill();
+    return c.toDataURL('image/jpeg');
+  })();
+  function route(url) {
+    var name = url.split('/').pop();
+    if (/^m-\d+\.json$/.test(name)) return PC ? { url: PC + M } : { text: STATE() };
+    if (/^art-\w+\.txt$/.test(name)) return PC ? { url: PC + name } : { text: ART };
+    return { url: url };  // ecp.css, read for real (Edge needs --allow-file-access-from-files)
+  }
+  var RealXHR = window.XMLHttpRequest;
+  window.XMLHttpRequest = function () {
+    var self = this, r = null, real = null;
+    this.open = function (m, url) {
+      r = route(url);
+      if (r.url) { real = new RealXHR(); real.open(m, r.url, true); }
+    };
+    this.send = function () {
+      if (real) {
+        real.onload = function () { self.status = real.status; self.responseText = real.responseText; if (self.onload) self.onload(); };
+        real.onerror = function () { if (self.onerror) self.onerror(); };
+        return real.send();
+      }
+      setTimeout(function () { self.status = 200; self.responseText = r.text; if (self.onload) self.onload(); }, 10);
+    };
+  };
+  // &trace=1: the console gets how fast the first other car's arrow moves from one frame to the next, from 1.5 s to 5 s:
+  // at its 20 m/s that is 52 px/s if it glides, far more on the frames where it jumps. Frames come from a 16 ms timer
+  // there: headless Edge's fast-forwarded time draws next to none, a hidden page none at all
+  if (q.get('trace')) window.requestAnimationFrame = function (f) { return setTimeout(function () { f(performance.now()); }, 16); };
+  if (q.get('trace')) (function () {
+    var el = null, last = null, fast = 0, steps = [], n = 0;
+    (function f() {
+      var c = document.querySelector('#ecp .car'), t = Date.now() - t0;
+      if (c && c.style.display !== 'none' && t > 1500) {
+        var p = [parseFloat(c.style.left), parseFloat(c.style.top), t];
+        if (last && c === el && t > last[2]) {
+          var d = Math.hypot(p[0] - last[0], p[1] - last[1]);
+          fast = Math.max(fast, d / (t - last[2]) * 1000);
+          if (steps.length < 12) steps.push(Math.round(t - last[2]) + 'ms:' + d.toFixed(1));
+          n++;
+        }
+        el = c;  // a new element: the map's tiles moved, its px start again elsewhere
+        last = p;
+      }
+      if (t < 5000) requestAnimationFrame(f);
+      else console.log('trace: ' + n + ' frames, fastest ' + fast.toFixed(0) + ' px/s, first steps ' + steps.join(' ') + ', texts too wide: ' +
+        [].filter.call(document.querySelectorAll('#ecp .title span, #ecp .artist span'), function (s) { return s.offsetWidth > s.parentNode.parentNode.clientWidth; }).length);
+    })();
+  })();
+  function fit() { document.body.style.transform = 'scale(' + Math.min(innerWidth / PAGE[0], innerHeight / PAGE[1]) + ')'; }
+  addEventListener('resize', fit);
+  fit();
+</script>
+<script src="../app/ecp/ecp.js"></script>
+</body>
+</html>
