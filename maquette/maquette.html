@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette · écran central</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111214; color: #e6e6e8; font: 14px "Segoe UI", system-ui, sans-serif; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 18px; }
+  .seg { display: inline-flex; border: 1px solid #3a3c42; border-radius: 9px; overflow: hidden; }
+  .seg button { background: none; color: #c9cad0; border: 0; padding: 7px 14px; font: inherit; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: #e6e6e8; color: #111214; }
+  #stage { padding: 0 18px 18px; }
+  #frame { transform-origin: 0 0; }
+  .scr { position: relative; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 10px #050506, 0 18px 50px rgba(0,0,0,.6);
+         font-size: calc(var(--u) * 4.4); user-select: none; cursor: pointer; }
+  #ui { position: absolute; inset: 0; }
+  .scr button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .ic { display: block; }
+
+  /* shared pieces */
+  .main { position: relative; flex: 1; min-width: 0; }
+  .art { flex: none; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.85);
+         background: linear-gradient(135deg, #ffb26b 0%, #f2416b 45%, #5b3cc4 100%); }
+  .art.big { width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: calc(var(--u) * 3); box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0,0,0,.5); }
+  .art.big .ic { width: 40%; height: 40%; }
+  .art.small { width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: calc(var(--u) * 1.8); }
+  .art.small .ic { width: 45%; height: 45%; }
+  .info, .mtext { flex: 1; min-width: 0; }
+  .title { font-size: calc(var(--u) * 8); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artist { font-size: calc(var(--u) * 5.4); opacity: .62; margin-top: calc(var(--u) * .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .music { position: absolute; inset: 0; display: flex; align-items: center; gap: calc(var(--u) * 7); padding: 0 calc(var(--u) * 9); }
+  .prog { margin-top: calc(var(--u) * 5); }
+  .pbar { height: calc(var(--u) * 1.1); border-radius: 99px; background: rgba(255,255,255,.2); overflow: hidden; }
+  .pfill { height: 100%; background: #fff; }
+  .ptimes { display: flex; justify-content: space-between; margin-top: calc(var(--u) * 1.2); font-size: calc(var(--u) * 3.4); opacity: .55; font-variant-numeric: tabular-nums; }
+  .ctrls { display: flex; align-items: center; gap: calc(var(--u) * 9); margin-top: calc(var(--u) * 3.5); }
+  .cb { display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 13); height: calc(var(--u) * 13); flex: none; }
+  .cb .ic { width: 70%; height: 70%; }
+  .cb.big { width: calc(var(--u) * 18); height: calc(var(--u) * 18); border-radius: 50%; background: #fff; color: #111; }
+  .cb.big .ic { width: 50%; height: 50%; }
+  .mapbg { position: absolute; inset: 0; }
+  .map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .road-edge { fill: none; stroke-width: 44; stroke-linejoin: round; }
+  .road { fill: none; stroke-width: 16; stroke-linejoin: round; }
+  .car { fill: #fff; stroke: #0b0d14; stroke-width: 4; }
+  .car.me { stroke: #fff; stroke-width: 6; }
+  .mini { position: absolute; left: calc(var(--u) * 3); bottom: calc(var(--u) * 3); max-width: 46%; display: flex; align-items: center;
+          gap: calc(var(--u) * 2.5); padding: calc(var(--u) * 1.6) calc(var(--u) * 2) calc(var(--u) * 1.6) calc(var(--u) * 1.6); border-radius: calc(var(--u) * 3); }
+  .mini .title { font-size: calc(var(--u) * 4.6); }
+  .mini .artist { font-size: calc(var(--u) * 3.6); margin: 0; }
+  .mini .cb { width: calc(var(--u) * 11); height: calc(var(--u) * 11); }
+  /* the map keeps clear of the player: a column at the left on wide screens, a strip at the foot on 16:9 ones */
+  .scr[data-shape=wide] .mini { top: calc(var(--u) * 3); width: calc(var(--u) * 34); max-width: none; flex-direction: column; justify-content: center;
+                                text-align: center; gap: calc(var(--u) * 2); padding: calc(var(--u) * 3) calc(var(--u) * 2); }
+  .scr[data-shape=wide] .mini .art.small { width: calc(var(--u) * 20); height: calc(var(--u) * 20); border-radius: calc(var(--u) * 2.4); }
+  .scr[data-shape=wide] .mini .mtext { flex: none; width: 100%; }
+  .scr[data-shape=wide] .map.withmini { left: calc(var(--u) * 37); width: calc(100% - var(--u) * 37); }
+  .scr[data-shape=tall] .map.withmini { height: calc(100% - var(--u) * 19); }
+  .settings { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 4); }
+  .slabel { font-size: calc(var(--u) * 5); opacity: .6; }
+  .schoices { display: flex; gap: calc(var(--u) * 7); }
+  .schoice { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 3); }
+  .sname { font-size: calc(var(--u) * 5.4); font-weight: 700; }
+  .sprev { position: relative; display: block; width: calc(var(--u) * 44); height: calc(var(--u) * 22); border-radius: calc(var(--u) * 2); background: #0e1016; overflow: hidden; }
+  .sprev i { position: absolute; border-radius: 18%; }
+  .ring { position: absolute; z-index: 50; width: calc(var(--u) * 10); height: calc(var(--u) * 10); margin: calc(var(--u) * -5) 0 0 calc(var(--u) * -5);
+          border-radius: 50%; border: calc(var(--u) * .6) solid rgba(255,255,255,.85); pointer-events: none; animation: ring .5s ease-out forwards; }
+  @keyframes ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+  .scr .t-map { background: linear-gradient(155deg, #63e6be 0%, #20a4c4 55%, #2156c8 100%); }
+  .scr .t-music { background: linear-gradient(155deg, #ff8a65 0%, #f2416b 55%, #b5179e 100%); }
+  .scr .t-set { background: linear-gradient(155deg, #9aa3ad 0%, #5d6670 100%); }
+
+  /* A: phone style, dock on the left */
+  .A { position: absolute; inset: 0; display: flex; color: #fff; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+       background: radial-gradient(120% 140% at 80% 10%, #1d2a44 0%, #0b0d14 55%, #050507 100%); }
+  .A .dock { width: calc(var(--u) * 25); flex: none; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3);
+             padding: calc(var(--u) * 3) 0; background: rgba(255,255,255,.07); }
+  .A .clock { font-size: calc(var(--u) * 6.5); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .A .dapps { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 3); }
+  .A .dicon, .A .ticon { display: flex; align-items: center; justify-content: center; border-radius: 23%; }
+  .A .dicon { width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+  .A .dicon .ic { width: 55%; height: 55%; }
+  .A .dicon.on { box-shadow: 0 0 0 calc(var(--u) * .7) #fff; }
+  .A .dhome { width: calc(var(--u) * 11); height: calc(var(--u) * 11); border-radius: 50%; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; }
+  .A .dhome .ic { width: 52%; height: 52%; }
+  .A .dhome.on { background: rgba(255,255,255,.32); }
+  .A .grid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 9); }
+  .A .tile { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2.2); }
+  .A .ticon { width: calc(var(--u) * 25); height: calc(var(--u) * 25); box-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(0,0,0,.45); }
+  .A .ticon .ic { width: 52%; height: 52%; }
+  .A .tlabel { font-size: calc(var(--u) * 4.4); font-weight: 500; opacity: .92; }
+  .A .mapbg { background-color: #0d1118; background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+              background-size: calc(var(--u) * 8) calc(var(--u) * 8); }
+  .A .road-edge { stroke: rgba(255,255,255,.13); }
+  .A .road { stroke: #d9dee7; }
+  .A .car.me { fill: #0a84ff; }
+  .A .mini { background: rgba(28,30,38,.86); }
+  .A .schoice.on { box-shadow: 0 0 0 calc(var(--u) * .7) #fff; }
+
+  /* B: flat cards, navigation bar at the bottom */
+  .B { --acc: #8ab4f8; position: absolute; inset: 0; display: flex; flex-direction: column; color: #e8eaed; font-family: Roboto, "Segoe UI", sans-serif; background: #0f1012; }
+  .B .nav { flex: none; height: calc(var(--u) * 15); display: flex; align-items: center; gap: calc(var(--u) * 3); padding: 0 calc(var(--u) * 4); background: #1b1c1f; }
+  .B .nbtn { width: calc(var(--u) * 11); height: calc(var(--u) * 11); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .B .nbtn .ic { width: 56%; height: 56%; }
+  .B .nbtn.on { background: rgba(138,180,248,.22); color: var(--acc); }
+  .B .sp { flex: 1; }
+  .B .clock { margin-left: calc(var(--u) * 2); font-size: calc(var(--u) * 5.6); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .B .split { position: absolute; inset: calc(var(--u) * 2.5); display: flex; gap: calc(var(--u) * 2.5); }
+  .B .card { position: relative; border-radius: calc(var(--u) * 3); background: #202124; overflow: hidden; }
+  .B .mapcard { flex: 1.6; }
+  .B .media { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: calc(var(--u) * 4); }
+  .B .mrow { display: flex; align-items: center; gap: calc(var(--u) * 3); }
+  .B .media .title { font-size: calc(var(--u) * 5.6); }
+  .B .media .artist { font-size: calc(var(--u) * 4); }
+  .B .media .prog { margin-top: calc(var(--u) * 4); }
+  .B .media .ctrls { justify-content: center; gap: calc(var(--u) * 6); }
+  .B .media .cb.big { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
+  .B .artist { color: #9aa0a6; opacity: 1; }
+  .B .pbar { background: #3c4043; }
+  .B .pfill { background: var(--acc); }
+  .B .cb.big { background: var(--acc); color: #0b1a33; }
+  .B .art { border-radius: calc(var(--u) * 2); box-shadow: none; }
+  .B .mapbg { background: #131417; }
+  .B .card .mapbg { background: #1a1b1e; }
+  .B .road-edge { stroke: rgba(154,160,166,.16); }
+  .B .road { stroke: #9aa0a6; }
+  .B .car.me { fill: var(--acc); }
+  .B .mini { background: #202124; }
+  .B .schoice.on { box-shadow: 0 0 0 calc(var(--u) * .7) var(--acc); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="seg" id="segStyle"><button data-s="a">A · téléphone</button><button data-s="b">B · barre en bas</button></div>
+  <div class="seg" id="segFmt"><button data-f="wide">911 GT3 RS · 1728×640</button><button data-f="hd">GR86 · 1600×900</button></div>
+</div>
+<div id="stage"><div id="wrap"><div id="frame"><div class="scr" id="scr"><div id="ui"></div></div></div></div></div>
+<script>
+// Mockup only: fake song and cars; the real screen gets them from the PC app and the game.
+const F = { wide: [1728, 640], hd: [1600, 900] };
+const S = { fmt: 'wide', style: 'a', app: 'home', playing: true, pos: 64, dur: 212 };
+const SONG = { title: 'Nuit sur l’A7', artist: 'Les Phares' };
+const TRACK = 'M200 500 L700 500 C800 500 840 460 840 400 L840 300 C840 220 760 200 720 250 C690 290 640 330 580 300 ' +
+  'C520 270 540 180 480 150 C430 125 300 120 220 140 C140 160 110 230 140 290 C170 350 120 380 130 430 C140 490 170 500 200 500 Z';
+const CARS = [{ at: .02, v: .036 }, { at: .30, v: .033 }, { at: .55, v: .035 }, { at: .81, v: .032 }, { at: .08, v: .034, me: true }];
+const APPS = ['home', 'map', 'music'];
+
+const I = {
+  map: '<path d="M24 5 L39 41 L24 33 L9 41 Z" fill="currentColor"/>',
+  music: '<path d="M19 35 V12 L38 8 V31"/><circle cx="14" cy="35" r="5" fill="currentColor"/><circle cx="33" cy="31" r="5" fill="currentColor"/>',
+  set: '<path d="M8 14 H40 M8 24 H40 M8 34 H40"/><circle cx="17" cy="14" r="4" fill="currentColor"/><circle cx="31" cy="24" r="4" fill="currentColor"/><circle cx="21" cy="34" r="4" fill="currentColor"/>',
+  home: '<rect x="8" y="8" width="13" height="13" rx="3.5"/><rect x="27" y="8" width="13" height="13" rx="3.5"/><rect x="8" y="27" width="13" height="13" rx="3.5"/><rect x="27" y="27" width="13" height="13" rx="3.5"/>',
+  play: '<path d="M16 10 L38 24 L16 38 Z" fill="currentColor"/>',
+  pause: '<rect x="13" y="10" width="7" height="28" rx="2" fill="currentColor" stroke="none"/><rect x="28" y="10" width="7" height="28" rx="2" fill="currentColor" stroke="none"/>',
+  prev: '<path d="M12 11 V37"/><path d="M38 11 L17 24 L38 37 Z" fill="currentColor"/>',
+  next: '<path d="M36 11 V37"/><path d="M10 11 L31 24 L10 37 Z" fill="currentColor"/>',
+};
+const ic = n => `<svg class="ic" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+const art = size => `<div class="art ${size}">${ic('music')}</div>`;
+const prog = () => '<div class="prog"><div class="pbar"><div class="pfill"></div></div><div class="ptimes"><span class="tnow"></span><span class="tend"></span></div></div>';
+const ctrls = () => `<div class="ctrls"><button class="cb" data-cmd="prev">${ic('prev')}</button><button class="cb big" data-cmd="toggle">${ic(S.playing ? 'pause' : 'play')}</button><button class="cb" data-cmd="next">${ic('next')}</button></div>`;
+const words = () => `<div class="title">${SONG.title}</div><div class="artist">${SONG.artist}</div>`;
+const music = () => `<div class="music">${art('big')}<div class="info">${words()}${prog()}${ctrls()}</div></div>`;
+const mini = () => `<div class="mini">${art('small')}<div class="mtext">${words()}</div><button class="cb" data-cmd="toggle">${ic(S.playing ? 'pause' : 'play')}</button></div>`;
+const map = withMini => `<div class="mapbg"></div><svg class="map${withMini ? ' withmini' : ''}" preserveAspectRatio="xMidYMid meet"><path class="road-edge" d="${TRACK}"/><path class="road" d="${TRACK}"/>` +
+  CARS.map((c, i) => `<circle class="car${c.me ? ' me' : ''}" r="${c.me ? 17 : 11}" data-i="${i}"/>`).join('') + '</svg>';
+const settings = () => '<div class="settings"><div class="slabel">Style</div><div class="schoices">' +
+  ['a', 'b'].map(s => `<button class="schoice${S.style === s ? ' on' : ''}" data-style="${s}">${preview(s)}<span class="sname">${s.toUpperCase()}</span></button>`).join('') + '</div></div>';
+const box = (l, t, w, h, bg) => `<i style="left:${l}%;top:${t}%;width:${w}%;height:${h}%;background:${bg}"></i>`;
+const preview = s => '<span class="sprev">' + (s === 'a'
+  ? box(0, 0, 18, 100, 'rgba(255,255,255,.12)') + box(30, 30, 14, 34, 'linear-gradient(155deg,#63e6be,#2156c8)') + box(52, 30, 14, 34, 'linear-gradient(155deg,#ff8a65,#b5179e)') + box(74, 30, 14, 34, '#7b848e')
+  : box(0, 80, 100, 20, '#2a2b2f') + box(4, 8, 56, 66, '#202124') + box(64, 8, 32, 66, '#202124') + box(70, 22, 12, 26, 'linear-gradient(135deg,#ffb26b,#5b3cc4)')) + '</span>';
+
+function renderA() {
+  const dock = '<nav class="dock"><div class="clock"></div><div class="dapps">' +
+    ['map', 'music'].map(a => `<button class="dicon t-${a}${S.app === a ? ' on' : ''}" data-go="${a}">${ic(a)}</button>`).join('') +
+    `</div><button class="dhome${S.app === 'home' ? ' on' : ''}" data-go="home">${ic('home')}</button></nav>`;
+  const main = S.app === 'map' ? map(true) + mini() : S.app === 'music' ? music() : S.app === 'set' ? settings()
+    : '<div class="grid">' + [['map', 'Carte'], ['music', 'Musique'], ['set', 'Réglages']].map(([a, l]) =>
+        `<button class="tile" data-go="${a}"><span class="ticon t-${a}">${ic(a)}</span><span class="tlabel">${l}</span></button>`).join('') + '</div>';
+  return `<div class="A">${dock}<div class="main">${main}</div></div>`;
+}
+function renderB() {
+  const btn = a => `<button class="nbtn${S.app === a ? ' on' : ''}" data-go="${a}">${ic(a)}</button>`;
+  const nav = `<nav class="nav">${btn('home')}${btn('map')}${btn('music')}<span class="sp"></span>${btn('set')}<div class="clock"></div></nav>`;
+  const main = S.app === 'map' ? map(true) + mini() : S.app === 'music' ? music() : S.app === 'set' ? settings()
+    : `<div class="split"><div class="card mapcard">${map(false)}</div><div class="card media"><div class="mrow">${art('small')}<div class="mtext">${words()}</div></div>${prog()}${ctrls()}</div></div>`;
+  return `<div class="B"><div class="main">${main}</div>${nav}</div>`;
+}
+
+const scr = document.getElementById('scr'), ui = document.getElementById('ui');
+const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+function paintProgress() {
+  ui.querySelectorAll('.pfill').forEach(e => e.style.width = (S.pos / S.dur * 100) + '%');
+  ui.querySelectorAll('.tnow').forEach(e => e.textContent = mmss(S.pos));
+  ui.querySelectorAll('.tend').forEach(e => e.textContent = '-' + mmss(S.dur - S.pos));
+}
+function paintClock() {
+  const d = new Date();
+  ui.querySelectorAll('.clock').forEach(e => e.textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'));
+}
+function fitFrame() {
+  const [w, h] = F[S.fmt], k = Math.min(1, (innerWidth - 56) / w, (innerHeight - 110) / h);
+  document.getElementById('frame').style.transform = `scale(${k})`;
+  Object.assign(document.getElementById('wrap').style, { width: w * k + 'px', height: h * k + 'px' });
+}
+function render() {
+  const [w, h] = F[S.fmt];
+  Object.assign(scr.style, { width: w + 'px', height: h + 'px' });
+  scr.style.setProperty('--u', Math.min(w / 220, h / 80) + 'px');
+  scr.dataset.shape = w / h > 2 ? 'wide' : 'tall';
+  ui.innerHTML = S.style === 'a' ? renderA() : renderB();
+  ui.querySelectorAll('svg.map').forEach(svg => {
+    const b = svg.querySelector('.road').getBBox(), m = 40;
+    svg.setAttribute('viewBox', [b.x - m, b.y - m, b.width + 2 * m, b.height + 2 * m].join(' '));
+  });
+  document.querySelectorAll('#segStyle button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === S.style));
+  document.querySelectorAll('#segFmt button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === S.fmt));
+  paintProgress(); paintClock(); fitFrame();
+}
+
+// a click on the screen = a touch in the game: a ring where it lands, then whatever lies there is pressed
+scr.addEventListener('click', e => {
+  const r = scr.getBoundingClientRect(), k = r.width / F[S.fmt][0];
+  const ring = document.createElement('div');
+  ring.className = 'ring';
+  Object.assign(ring.style, { left: (e.clientX - r.left) / k + 'px', top: (e.clientY - r.top) / k + 'px' });
+  scr.appendChild(ring);
+  setTimeout(() => ring.remove(), 600);
+  const b = e.target.closest('[data-go],[data-cmd],[data-style]');
+  if (!b) return;
+  const { go, cmd, style } = b.dataset;
+  if (go) S.app = go;
+  if (style) S.style = style;
+  if (cmd === 'toggle') S.playing = !S.playing;
+  if (cmd === 'prev' || cmd === 'next') S.pos = 0;
+  render();
+});
+// P = the wheel's Display Page Cycle button
+addEventListener('keydown', e => { if (e.key === 'p' || e.key === 'P') { S.app = APPS[(APPS.indexOf(S.app) + 1) % APPS.length]; render(); } });
+document.getElementById('segStyle').addEventListener('click', e => { if (e.target.dataset.s) { S.style = e.target.dataset.s; render(); } });
+document.getElementById('segFmt').addEventListener('click', e => { if (e.target.dataset.f) { S.fmt = e.target.dataset.f; render(); } });
+addEventListener('resize', fitFrame);
+
+setInterval(() => { if (S.playing) S.pos = (S.pos + 1) % S.dur; paintProgress(); paintClock(); }, 1000);
+const t0 = performance.now();
+(function tick(now) {
+  const t = (now - t0) / 1000;
+  ui.querySelectorAll('svg.map').forEach(svg => {
+    const road = svg.querySelector('.road'), len = road.getTotalLength();
+    svg.querySelectorAll('.car').forEach(c => {
+      const k = CARS[c.dataset.i], p = road.getPointAtLength(((k.at + k.v * t) % 1) * len);
+      c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
+    });
+  });
+  requestAnimationFrame(tick);
+})(t0);
+render();
+</script>
+</body>
+</html>
