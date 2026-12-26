@@ -277,6 +277,13 @@ with tempfile.TemporaryDirectory() as d:
     assert not t.habitacle and e.traiter(t, 'son voiture', 36000) is None and t.habitacle
     e.traiter(t, 'son normal', 37000)
     assert not t.habitacle
+    # 27/12: what is chosen on the screen outlives the game
+    for ligne in ('garde style b', 'garde mates %5B%22L%C3%A9a_GT%22%2C%22Nico%2067%22%5D', 'garde light 3', 'garde light 2', 'garde rien x'):
+        assert e.traiter(t, ligne, 38000) is None
+    attendu = {'style': 'b', 'mates': '["Léa_GT","Nico 67"]', 'light': '2'}
+    assert t.choix == attendu and e.Toucher(t.fichier, None).choix == attendu, t.choix
+    t.garde.write_text('["autre chose"]')
+    assert e.Toucher(t.fichier, None).choix == {}
 
 # the game's log: what it held before the start only gives the car; a line being written waits
 with tempfile.TemporaryDirectory() as d:
@@ -286,14 +293,14 @@ with tempfile.TemporaryDirectory() as d:
     cur.write_bytes(b'[t] [gameplay] [info] CameraManager ctor (0x280ce847f50)\n[t] [gameplay] [info] CameraManager dtor (0x280ce847f50)\n'
                     b'[t] [gameplay] [info] CameraManager ctor (0x280d94e5ae0)\n[t] [gameplay] [info] CameraManager init\n'
                     b'[t] [gameface] [info] [ECP>] noms\n[t] [gameface] [info] [ECP>] noms 7,Nico\n'
-                    b'[t] [gameface] [info] [ECP>] son normal\n[t] [gameface] [info] [ECP>] son voiture\n'
+                    b'[t] [gameface] [info] [ECP>] son normal\n[t] [gameface] [info] [ECP>] garde light 4\n[t] [gameface] [info] [ECP>] son voiture\n'
                     b'[t] [gameface] [info] [ECP>] car ks_a \n[t] [gameface] [info] [ECP>] clic 1 2 3 4\n'
                     b'[t] [ui] [info] Entering occluded state (isMinimized=false isForeground=false)\n'
                     b'[t] [gameface] [info] [ECP-] ......\n[t] [gameface] [info] [ECP>] car ks_x\n')
     os.utime(old, (1, 1))
     j = e.Journal(d)
     textes = lambda: [c for _, c in j.lire()]
-    assert textes() == ['car ks_x', 'son voiture', 'noms', 'noms 7,Nico'] and j.cameras == 0x280d94e5ae0, 'before'
+    assert textes() == ['car ks_x', 'son voiture', 'noms', 'noms 7,Nico', 'garde light 4'] and j.cameras == 0x280d94e5ae0, 'before'
     with open(cur, 'ab') as w:
         w.write(b'[t] [gameface] [info] [ECP>] clic 5 6 7 8\n[t] [gameface] [info] [ECP>] media tog')
     assert textes() == ['clic 5 6 7 8']
@@ -481,7 +488,11 @@ with tempfile.TemporaryDirectory() as d:
             time.sleep(0.005)
         raise AssertionError(f'nothing in 8 s, {lent.lus} covers read, orders {lent.ordres}')
 
-    attendre(lambda v: v.get('title') == 'T')
+    assert 'choix' not in attendre(lambda v: v.get('title') == 'T')
+    with open(logs / 'log-1.txt', 'ab') as w:
+        w.write(b'[t] [ECP>] garde night on\n')
+    choix = attendre(lambda v: v.get('choix'))['choix']
+    assert json.loads((d / f'choix-{choix}.txt').read_text(encoding='utf-8')) == {'night': 'on'} == json.loads((d / 'choix.json').read_text(encoding='utf-8'))
     listes = []  # the players' names: a new file each time they change
     for ligne, noms in ((b'noms 7,L%C3%A9a', {'7': 'Léa'}), (b'noms 8,Nico', {'7': 'Léa', '8': 'Nico'})):
         with open(logs / 'log-1.txt', 'ab') as w:
@@ -519,6 +530,6 @@ with tempfile.TemporaryDirectory() as d:
     assert reduit.fils and not reduit.fils & lent.fils  # COM starts in the volume's thread: never the player's, which it froze (3.0)
     arret.set()
     fil.join(5)
-    assert not fil.is_alive() and [p.name for p in d.iterdir()] == ['calibrage.json']
+    assert not fil.is_alive() and [p.name for p in d.iterdir()] == ['calibrage.json', 'choix.json']
 
 print('OK')

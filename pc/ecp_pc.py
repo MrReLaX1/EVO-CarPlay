@@ -50,6 +50,7 @@ DOSSIER = Path.home() / 'Saved Games' / 'ACE' / 'mods' / 'uiresources' / 'ecp'
 JOURNAUX = Path.home() / 'Saved Games' / 'ACE' / 'Logs'
 TRANCHE = 50  # ms between two m-*.json: a click reaches the screen in about 0.1 s
 GARDE = 50  # m-*.json left for the screen: 2.5 s
+CHOIX = 'style', 'zoom', 'light', 'night', 'sound', 'mates'  # the screen's settings, as ecp.js names them
 LANGUE = 'fr'  # of the car's screen: EVO-CarPlay.exe puts 'en' here
 REPOS = 5  # s before the sound's process, when it stops by itself, is started again
 UTC = datetime.timezone.utc
@@ -94,7 +95,7 @@ def ecrire(dossier, nom, texte):
 
 def nettoyer(dossier, n, arts=()):
     """Removes the m-*.json more than GARDE fifths of a second old, the covers and the lists of names not in arts."""
-    for f in [*dossier.glob('m-*.json'), *dossier.glob('art-*.txt'), *dossier.glob('noms-*.txt')]:
+    for f in [*dossier.glob('m-*.json'), *dossier.glob('art-*.txt'), *dossier.glob('noms-*.txt'), *dossier.glob('choix-*.txt')]:
         if f.name.startswith('m-'):
             vieux = not f.stem[2:].isdigit() or int(f.stem[2:]) < n - GARDE
         else:
@@ -276,6 +277,11 @@ class Toucher:
             self.decalages = {k: v for k, v in json.loads(fichier.read_text(encoding='utf-8')).items() if len(v) == 2}
         except (OSError, ValueError):
             self.decalages = {}
+        self.garde = fichier.with_name('choix.json')
+        try:
+            self.choix = {k: v for k, v in json.loads(self.garde.read_text(encoding='utf-8')).items() if k in CHOIX and isinstance(v, str)}
+        except (OSError, ValueError, AttributeError):
+            self.choix = {}
 
     def clic(self, x, y, forme, ms):
         """A click at (x, y), in fractions of a view forme times as wide as high."""
@@ -341,6 +347,12 @@ def traiter(toucher, ligne, ms):
         toucher.autos = (ms, reste)
     elif mot == 'son':
         toucher.habitacle = reste == 'voiture'
+    elif mot == 'garde':  # a setting picked on the screen: its own memory goes with the game, this one is there at the next run
+        nom, _, valeur = reste.partition(' ')
+        if nom in CHOIX:
+            toucher.choix[nom] = unquote(valeur)
+            with contextlib.suppress(OSError):
+                ecrire(toucher.garde.parent, toucher.garde.name, json.dumps(toucher.choix, ensure_ascii=False))
     elif mot == 'noms':  # 'number,name …', encoded as in an address, no name for a player who left; nothing at all: a new HUD
         if not reste:
             toucher.noms = {}
@@ -370,7 +382,8 @@ class Journal:
         self.cameras = 0
 
     def lire(self):
-        """New lines, oldest first. What the log held before this app started only gives the car, its « Son » and the players' names."""
+        """New lines, oldest first. What the log held before this app started only gives the car, its « Son », the players' names and what
+        was chosen on the screen."""
         avant, self.debut = self.debut, False
         if time.monotonic() - self.vu > 2:  # each run of the game starts a new log
             self.vu = time.monotonic()
@@ -402,7 +415,7 @@ class Journal:
             elif b'CameraManager ctor (0x' in l:
                 self.cameras = int(l.split(b'ctor (')[1].split(b')')[0], 16)
         if avant:
-            out = [c for m in ('car ', 'son ') for c in [c for c in out if c[1].startswith(m)][-1:]] + [c for c in out if c[1].startswith('noms')]
+            out = [c for m in ('car ', 'son ') for c in [c for c in out if c[1].startswith(m)][-1:]] + [c for c in out if c[1].startswith(('noms', 'garde '))]
         return out
 
 
@@ -571,7 +584,7 @@ def suivre(dossier, journaux, arret):
     threading.Thread(target=accorder, args=(vu, niveaux, arret), daemon=True).start()
     son = threading.Thread(target=enceintes, args=(toucher, journal, vu, dossier / 'son.txt', arret), daemon=True)
     son.start()
-    noms, listes = {}, []
+    noms, listes, choix, gardes = {}, [], {}, []
     while lecteur.is_alive() and not arret.is_set():
         ms = int(time.time() * 1000)
         n = ms // TRANCHE
@@ -591,9 +604,14 @@ def suivre(dossier, journaux, arret):
                 ecrire(dossier, f'noms-{n}.txt', json.dumps(noms, ensure_ascii=False))
             if listes:
                 e['noms'] = listes[-1]
+            if toucher.choix != choix:
+                choix, gardes = dict(toucher.choix), (gardes + [str(n)])[-2:]
+                ecrire(dossier, f'choix-{n}.txt', json.dumps(choix, ensure_ascii=False))
+            if gardes:
+                e['choix'] = gardes[-1]
             ecrire(dossier, f'm-{n}.json', json.dumps(e, ensure_ascii=False))
             if lent or n % 5 == 0:
-                nettoyer(dossier, n, vu['arts'] + listes)
+                nettoyer(dossier, n, vu['arts'] + listes + gardes)
         except OSError as x:
             dire(f'Écriture impossible : {x}')
         time.sleep(0.5 if lent else max(0.01, (n + 1) * TRANCHE / 1000 + 0.005 - time.time()))

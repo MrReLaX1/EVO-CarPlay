@@ -36,7 +36,8 @@
   var ACC = '#8ab4f8', ROUTE = '#ff3b30';
   var LIGHTS = 5;  // steps of brightness
 
-  // the screen's own choice of style, kept between drives
+  // what is chosen on the screen, from one car to the next; the game's localStorage goes when the game does (seen 26/12), so each
+  // choice is told to the PC app too (choose), which gives them back at the next run (setChoices)
   var keep = function (k, v) {
     try {
       if (v === undefined) return localStorage.getItem('ecp.' + k);
@@ -44,12 +45,19 @@
     } catch (e) {}
     return null;
   };
-  var S = { style: window.ECP_STYLE || (keep('style') === 'b' ? 'b' : 'a'), app: window.ECP_APP || 'home', calib: false,
+  var S = { app: window.ECP_APP || 'home', calib: false,
             mode: '', track: '', song: null, art: '', cot: null, poi: [], poiKey: '', route: '', way: [], at: 0, autos: '', cars: {},
-            names: {}, mates: JSON.parse(keep('mates') || '[]'), list: [], page: 0,
-            zoom: Math.max(ZMIN, Math.min(ZMAX, Math.round(+keep('zoom') || 0))),
-            light: Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS))), night: keep('night') || 'auto', sound: keep('sound') || 'normal',
+            names: {}, list: [], page: 0,
             lang: keep('lang') || 'fr' };
+  function choices() {
+    S.style = window.ECP_STYLE || (keep('style') === 'b' ? 'b' : 'a');
+    S.zoom = Math.max(ZMIN, Math.min(ZMAX, Math.round(+keep('zoom') || 0)));
+    S.light = Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS)));
+    S.night = keep('night') || 'auto';
+    S.sound = keep('sound') || 'normal';
+    try { S.mates = JSON.parse(keep('mates') || '[]'); } catch (e) { S.mates = []; }
+  }
+  choices();
   // the language chosen in EVO-CarPlay.exe comes in m-<n>.json; kept, for when no PC app says it
   var EN = { 'Rien en lecture': 'Nothing playing', 'Luminosité': 'Brightness', 'Mode nuit': 'Night mode', Oui: 'On', Non: 'Off', Son: 'Sound', Voiture: 'Car',
              Toucher: 'Touch', 'Régler': 'Adjust', Potes: 'Friends', Choisir: 'Pick', 'Aucun autre joueur': 'No other players',
@@ -63,6 +71,11 @@
   var send = function (line) {
     console.log('[ECP>] ' + line);
     for (var i = 0; i < 3; i++) console.log('[ECP-] ' + FILL);
+  };
+  // shortcut: a line of the log holds some 70 friends; send them in parts if anybody has more
+  var choose = function (k, v) {
+    keep(k, v);
+    send('garde ' + k + ' ' + encodeURIComponent(v));
   };
   var json = function (v) {
     try { return JSON.stringify(v, function (k, x) { return typeof x === 'bigint' ? String(x) : x; }); }
@@ -561,30 +574,30 @@
     }
     if (style) {
       S.style = style;
-      keep('style', style);
+      choose('style', style);
     }
     if (cmd) send(cmd === 'calib' ? 'calib' : 'media ' + cmd);
     if (zoom) {  // the maps redraw at the next frame; the choice is kept between drives, as the style
       S.zoom = Math.max(ZMIN, Math.min(ZMAX, S.zoom + +zoom));
-      keep('zoom', S.zoom);
+      choose('zoom', S.zoom);
     }
     if (light) {
       S.light = Math.max(1, Math.min(LIGHTS, S.light + +light));
-      keep('light', S.light);
+      choose('light', S.light);
     }
     if (night) {
       S.night = night;
-      keep('night', night);
+      choose('night', night);
     }
     if (sound) {  // the PC app plays the song, through the car's doors or as it is
       S.sound = sound;
-      keep('sound', sound);
+      choose('sound', sound);
       send('son ' + sound);
     }
     if (mate) {
       if (isMate(mate)) S.mates.splice(S.mates.indexOf(mate), 1);
       else S.mates.push(mate);
-      keep('mates', JSON.stringify(S.mates));
+      choose('mates', JSON.stringify(S.mates));
     }
     if (turned) {  // past the last one, the first again
       var pages = Math.ceil(S.list.length / perPage());
@@ -603,6 +616,21 @@
     S.lang = l;
     keep('lang', l);
     render();
+  }
+  // the choices of the game's last runs, once: whatever this run has not chosen yet
+  var choicesId = '';
+  function setChoices(id) {
+    if (!id || choicesId) return;
+    choicesId = id;
+    read('choix-' + id + '.txt', function (t) {
+      var c, sound = S.sound;
+      try { c = JSON.parse(t); } catch (e) { choicesId = ''; return; }
+      for (var k in c) if (keep(k) === null) keep(k, c[k]);
+      choices();
+      if (S.sound !== sound) send('son ' + S.sound);
+      log('choices', Object.keys(c).join(','));
+      render();
+    });
   }
   function setCalib(k) {
     if (k === S.calib) return;
@@ -706,6 +734,7 @@
         }
       });
       setLang(v.lang || 'fr');
+      setChoices(v.choix);
       setCalib(!!v.calib);
       setSong(v.title ? v : null);
       setAutos(v.autos);
