@@ -102,6 +102,7 @@
       album: '', playing: true, pos: 64 + (now - t0) / 1000, dur: 212, at: now, art: 'faux' };
     var taps = TAPS.filter(function (k) { return now >= k[0] && now - k[0] < 1000; });  // each listed for a second
     if (taps.length) v.taps = taps;
+    if (q.get('lang')) v.lang = q.get('lang');  // as EVO-CarPlay.exe says it
     if (q.get('calib')) v.calib = true;
     if (q.get('vol')) v.vol = +q.get('vol');
     if (MODE === 'freeroam' && q.get('autos') !== '0') {  // three other cars going straight at 20 m/s, sent once a second as the HUD does

@@ -48,7 +48,13 @@
             mode: '', track: '', song: null, art: '', cot: null, poi: [], poiKey: '', route: '', way: [], at: 0, autos: '', cars: {},
             names: {}, mates: JSON.parse(keep('mates') || '[]'), list: [], page: 0,
             zoom: Math.max(ZMIN, Math.min(ZMAX, Math.round(+keep('zoom') || 0))),
-            light: Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS))), night: keep('night') || 'auto', sound: keep('sound') || 'normal' };
+            light: Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS))), night: keep('night') || 'auto', sound: keep('sound') || 'normal',
+            lang: keep('lang') || 'fr' };
+  // the language chosen in EVO-CarPlay.exe comes in m-<n>.json; kept, for when no PC app says it
+  var EN = { 'Rien en lecture': 'Nothing playing', 'Luminosité': 'Brightness', 'Mode nuit': 'Night mode', Oui: 'On', Non: 'Off', Son: 'Sound', Voiture: 'Car',
+             Toucher: 'Touch', 'Régler': 'Adjust', Potes: 'Friends', Choisir: 'Pick', 'Aucun autre joueur': 'No other players',
+             Carte: 'Map', Musique: 'Music', 'Réglages': 'Settings' };
+  var T = function (s) { return S.lang === 'en' && EN[s] || s; };
   var maps = [], runs = [];
   var log = function () { console.log.apply(console, ['[ECP]'].concat([].slice.call(arguments))); };
   // to the PC app, through the game's log as it grows: the game writes it 4 KB at a time and cuts lines
@@ -125,7 +131,7 @@
   var playing = function () { return !!(S.song && S.song.playing); };
   var art = function (size) { return '<div class="art ' + size + '">' + ic('music', 'rgba(255,255,255,.85)') + '</div>'; };
   var line = function (cls, s) { return '<div class="' + cls + '"><div class="run"><div>' + esc(s) + '</div></div></div>'; };
-  var words = function () { return line('title', S.song ? S.song.title : 'Rien en lecture') + line('artist', S.song && S.song.artist); };
+  var words = function () { return line('title', S.song ? S.song.title : T('Rien en lecture')) + line('artist', S.song && S.song.artist); };
   var prog = function () {
     return '<div class="prog"><div class="pbar"><div class="pfill"></div></div><div class="ptimes row"><div class="tnow"></div><div class="sp"></div><div class="tend"></div></div></div>';
   };
@@ -184,26 +190,26 @@
         box(70, 22, 12, 26, 'linear-gradient(135deg,#ffb26b,#5b3cc4)');
   };
   var settings = function () {
-    var row = function (name, what) { return '<div class="sline row"><div class="slabel">' + name + '</div>' + what + '</div>'; };
-    var pill = function (data, on, name) { return '<div class="pill row' + (on ? ' on' : '') + '" ' + data + '>' + name + '</div>'; };
+    var row = function (name, what) { return '<div class="sline row"><div class="slabel">' + T(name) + '</div>' + what + '</div>'; };
+    var pill = function (data, on, name) { return '<div class="pill row' + (on ? ' on' : '') + '" ' + data + '>' + T(name) + '</div>'; };
     var calib = pill('data-cmd="calib"', false, 'Régler'), who = pill('data-go="mates"', false, 'Choisir');
     return '<div class="settings col">' + row('Style', ['a', 'b'].map(function (s) {
       return '<div class="schoice row' + (S.style === s ? ' on' : '') + '" data-style="' + s + '"><div class="sprev">' + preview(s) + '</div><div class="sname">' + s.toUpperCase() + '</div></div>';
     }).join('')) + row('Luminosité', stepper('data-light="-1"', 'data-light="1"', S.light / LIGHTS * 100, ['minus', 'plus'])) +
       row('Mode nuit', [['auto', 'Auto'], ['on', 'Oui'], ['off', 'Non']].map(function (n) { return pill('data-night="' + n[0] + '"', S.night === n[0], n[1]); }).join('')) +
       row('Son', [['normal', 'Normal'], ['voiture', 'Voiture']].map(function (n) { return pill('data-sound="' + n[0] + '"', S.sound === n[0], n[1]); }).join('')) +
-      (TALL ? row('Toucher', calib) + row('Potes', who) : row('Toucher', calib + '<div class="slabel next">Potes</div>' + who)) + '</div>';
+      (TALL ? row('Toucher', calib) + row('Potes', who) : row('Toucher', calib + '<div class="slabel next">' + T('Potes') + '</div>' + who)) + '</div>';
   };
   // the players to pick one's mates from: a tap turns their arrow yellow, or pink again
   var perPage = function () { return TALL || S.style === 'b' ? 8 : 10; };
   var mates = function () {
     var n = perPage(), pages = Math.ceil(S.list.length / n), here = Object.keys(S.names).map(function (k) { return S.names[k]; });
-    return '<div class="mates col"><div class="mhead row"><div class="zb" data-go="set">' + ic('left') + '</div><div class="sname">Potes</div><div class="sp"></div>' +
+    return '<div class="mates col"><div class="mhead row"><div class="zb" data-go="set">' + ic('left') + '</div><div class="sname">' + T('Potes') + '</div><div class="sp"></div>' +
       (pages > 1 ? '<div class="zb" data-page="-1">' + ic('left') + '</div><div class="mpage">' + (S.page + 1) + ' / ' + pages + '</div><div class="zb" data-page="1">' + ic('right') + '</div>' : '') +
       '</div><div class="mgrid row">' + (S.list.slice(S.page * n, S.page * n + n).map(function (name) {
         return '<div class="mate row' + (isMate(name) ? ' on' : '') + (here.indexOf(name) < 0 ? ' away' : '') + '" data-mate="' + esc(name) + '">' +
           (isMate(name) ? MATE : OTHER) + '<div class="mname">' + esc(name) + '</div></div>';
-      }).join('') || '<div class="mname">Aucun autre joueur</div>') + '</div></div>';
+      }).join('') || '<div class="mname">' + T('Aucun autre joueur') + '</div>') + '</div></div>';
   };
   // how much of the screen's light is held back: its brightness, and at night half of what is left. Auto: by the game's clock
   // while the sun is under some 11° (its open world is set on 15 August: down at 20:54, up at 6:21), the cockpit being dark
@@ -222,7 +228,7 @@
     }).join('') + '</div><div class="dhome' + (S.app === 'home' ? ' on' : '') + '" data-go="home">' + ic('home') + '</div></div>';
     var main = S.app === 'map' ? mapv('withmini') + mini() + zoomer() : S.app !== 'home' ? page()
       : '<div class="grid row">' + [['map', 'Carte'], ['music', 'Musique'], ['set', 'Réglages']].map(function (x) {
-        return '<div class="app col" data-go="' + x[0] + '"><div class="aicon t-' + x[0] + '">' + ic(x[0]) + '</div><div class="alabel">' + x[1] + '</div></div>';
+        return '<div class="app col" data-go="' + x[0] + '"><div class="aicon t-' + x[0] + '">' + ic(x[0]) + '</div><div class="alabel">' + T(x[1]) + '</div></div>';
       }).join('') + '</div>';
     return '<div class="A fill row">' + dock + '<div class="main">' + main + '</div></div>';
   }
@@ -592,6 +598,12 @@
     root.appendChild(ring);
     setTimeout(function () { if (ring.parentNode) ring.parentNode.removeChild(ring); }, 300);
   }
+  function setLang(l) {
+    if (l === S.lang) return;
+    S.lang = l;
+    keep('lang', l);
+    render();
+  }
   function setCalib(k) {
     if (k === S.calib) return;
     S.calib = k;
@@ -693,6 +705,7 @@
           tap(k[1], k[2]);
         }
       });
+      setLang(v.lang || 'fr');
       setCalib(!!v.calib);
       setSong(v.title ? v : null);
       setAutos(v.autos);

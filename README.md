@@ -23,9 +23,10 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 - **Deux styles** : A façon CarPlay, B façon Android Auto. Les écrans verticaux ont leur propre disposition.
 - **Mode nuit** : l'écran s'assombrit de 19 h 30 à 7 h 30 (heure du jeu), ou quand tu allumes tes phares. La luminosité se règle aussi.
 - **Toucher** : rien à régler, sur 21 voitures, même la tête tournée.
+- **Langue** : français ou anglais, avec le drapeau en haut de la fenêtre de l'app. L'écran de la voiture suit.
 - **Mises à jour** : l'app propose les nouvelles versions publiées ici.
 
-**Nouveau dans la 4.0** : le son de la voiture et tes potes en jaune. Les deux se choisissent dans les réglages, sur l'écran de la voiture.
+**Nouveau** : l'anglais (4.1), et dans les réglages de l'écran, le son de la voiture et tes potes en jaune (4.0).
 
 <p align="center">
   <img src="images/musique.png" width="49%" alt="La page Musique">
@@ -36,7 +37,7 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 
 ### Installation
 
-1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.0/EVO-CarPlay.exe).
+1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.1/EVO-CarPlay.exe).
 2. Ferme le jeu, ouvre l'app et clique « Installer ».
 3. Laisse-la ouverte pendant que tu joues : elle envoie ta musique et tes clics à l'écran. Si tu fermes sa fenêtre, elle continue en icône près de l'heure.
 
@@ -65,21 +66,30 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 - **Two styles**: A looks like CarPlay, B like Android Auto. Upright screens have their own layout.
 - **Night mode**: the screen dims from 7:30 pm to 7:30 am (game time), or when you turn your lights on. Brightness can be set too.
 - **Touch**: nothing to set up, on 21 cars, even with your head turned.
+- **Language**: English or French, with the flag at the top of the app's window. The car's screen follows.
 - **Updates**: the app offers the new versions published here.
 
-**New in 4.0**: the car sound ("Son : Voiture") and your friends in yellow ("Potes"). Both are in the settings, on the car's screen.
+**New**: English (4.1), and in the screen's settings, the car sound and your friends in yellow (4.0).
+
+<p align="center">
+  <img src="images/reglages-en.png" width="49%" alt="The settings page, in English">
+  <img src="images/potes-en.png" width="49%" alt="The list of players, to pick your friends from">
+</p>
 
 ### Install
 
-The app is in French, so the button names below are too.
+1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.1/EVO-CarPlay.exe).
+2. Open the app: it starts in French. Click the flag at the top right and pick English.
+3. Close the game and click "Install".
+4. Keep it open while you play: it sends your music and your clicks to the screen. If you close its window, it keeps running as an icon next to the clock.
 
-1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.0/EVO-CarPlay.exe).
-2. Close the game, open the app and click "Installer".
-3. Keep it open while you play: it sends your music and your clicks to the screen. If you close its window, it keeps running as an icon next to the clock.
+<p align="center">
+  <img src="images/application-en.png" width="560" alt="The EVO-CarPlay app's window, its list of languages open">
+</p>
 
 You need Windows 10 or 11 and the game on Steam. The app is not signed, so Windows may show a warning the first time you open it.
 
-The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Désinstaller" (uninstall) puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Son : Voiture", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. If either stays almost silent after a crash, open the app again and start the music. A clip that only records the game's sound may also contain your music. If a game update removes the screen, open the app again with the game closed and click "Mettre à jour" (update).
+The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall" puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. If either stays almost silent after a crash, open the app again and start the music. A clip that only records the game's sound may also contain your music. If a game update removes the screen, open the app again with the game closed and click "Update".
 
 <details>
 <summary>The 21 cars</summary>

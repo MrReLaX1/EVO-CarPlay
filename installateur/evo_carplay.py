@@ -1,7 +1,8 @@
 """EVO-CarPlay.exe: puts the app on the game's car screens or takes it out (outils\\installation.py), and runs the PC part
 (pc\\ecp_pc.py) from the moment it opens; closing the window leaves it at work behind an icon by the clock. When GitHub has
 a newer version (outils\\maj.py), its main button gets that one first, which then starts by itself and goes on.
-The window is a dash: one shift light per game page the app is hooked to, over a screen that shows the song.
+The window is a dash: one shift light per game page the app is hooked to, over a screen that shows the song and, in its
+corner, the language: the window's and the car's screens' (ANGLAIS, ecp_pc.LANGUE).
 fabriquer.py builds the exe. ECP_JEU and ECP_ACE stand in for the game's package and Saved Games\\ACE (tests)."""
 import base64
 import contextlib
@@ -32,7 +33,7 @@ import installation as inst  # noqa: E402
 import maj  # noqa: E402
 
 NOM = 'EVO-CarPlay'
-VERSION = '4.0'  # its tag on GitHub: only a higher one is offered
+VERSION = '4.1'  # its tag on GitHub: only a higher one is offered
 EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
 # the dash, in units of 1/96 inch
@@ -44,6 +45,27 @@ HAUT, BAS = '#30333a', '#1d1f23'
 IVOIRE, GRIS, ENCRE, AMBRE = '#f2efe8', '#a3a7af', '#17181c', '#ffb340'
 VOYANTS = ['#2fe36c'] * 8 + ['#ff3b30'] * 7 + ['#4a83ff'] * 7
 VERT = VOYANTS[0]
+LANGUES = {'fr': 'Français', 'en': 'English'}
+REGLAGE = inst.SAUVEGARDE.parent / 'langue.txt'  # the one chosen; it goes with the rest when the app is taken out of the game
+CHOIX = (ECRAN[2] - 12, ECRAN[1] + 12, 56, 28)  # the flag and its arrow: right, top, width, height
+LISTE = (CHOIX[1] + CHOIX[3] + 6, 160, 34, 6)  # under them, when open: top, width, height of a line, margin
+ANGLAIS = {
+    'Recherche du jeu': 'Looking for the game', 'Installation': 'Installing', 'Désinstallation': 'Uninstalling', 'Téléchargement': 'Downloading',
+    'Jeu introuvable': 'Game not found', 'Assetto Corsa EVO n’est pas dans tes jeux Steam.': 'Assetto Corsa EVO is not among your Steam games.',
+    'Jeu illisible': 'Can’t read the game', 'Pas installé': 'Not installed', '{} voitures': '{} cars', 'Installé': 'Installed',
+    'EVO-CarPlay PC en marche': 'EVO-CarPlay PC is running', 'EVO-CarPlay PC arrêté': 'EVO-CarPlay PC has stopped',
+    'EVO-CarPlay PC déjà ouvert dans une autre fenêtre': 'EVO-CarPlay PC is already open in another window',
+    'À mettre à jour': 'Update needed', '{} écran à reposer': '{} screen to put back', '{} écrans à reposer': '{} screens to put back',
+    'Version {} disponible': 'Version {} available', 'Nouvelle version prête': 'New version ready',
+    'Installer': 'Install', 'Mettre à jour': 'Update', 'Désinstaller': 'Uninstall',
+    'Tout retirer du jeu ?': 'Remove everything from the game?', 'Oui, tout retirer': 'Yes, remove all',
+    'Ouvrir': 'Open', 'Quitter': 'Quit', 'EVO-CarPlay PC reste en marche ici.': 'EVO-CarPlay PC keeps running here.',
+    'Téléchargement impossible, réessaie plus tard.': 'Download failed, try again later.',
+    'Ferme d’abord la fenêtre EVO-CarPlay PC.': 'Close the EVO-CarPlay PC window first.', 'Ferme le jeu d’abord.': 'Close the game first.',
+    'Ses fichiers sont inaccessibles : ferme le jeu, puis rouvre cette fenêtre.': 'Its files can’t be opened: close the game, then open this window again.',
+    '{} écran pas installé : {}': '{} screen not installed: {}', '{} écrans pas installés : {}': '{} screens not installed: {}',
+    '{} écran pas retiré : {}': '{} screen not removed: {}', '{} écrans pas retirés : {}': '{} screens not removed: {}',
+    'absente du jeu': 'not in the game', 'HUD du jeu': 'Game HUD'}
 
 
 def rgb(c):
@@ -81,6 +103,14 @@ def pochette(ecp, art):
         return Image.open(io.BytesIO(base64.b64decode((ecp / f'art-{art}.txt').read_text().split(',', 1)[1]))).convert('RGB')
     except (OSError, ValueError, IndexError):
         return None
+
+
+def langue_gardee():
+    try:
+        langue = REGLAGE.read_text(encoding='utf-8').strip()
+    except (OSError, ValueError):
+        langue = ''
+    return langue if langue in LANGUES else 'fr'
 
 
 class Dessins:
@@ -198,6 +228,69 @@ class Dessins:
         im.paste(fond, (m + 1, m + 1), arrondi(w - 2, h - 2, p(11) - 1))
         return im
 
+    def drapeau(self, langue):
+        w, h = 480, 320
+        im = Image.new('RGB', (w, h), '#ffffff' if langue == 'fr' else '#012169')
+        d = ImageDraw.Draw(im)
+        if langue == 'fr':
+            d.rectangle((0, 0, w / 3, h), fill='#0055a4')
+            d.rectangle((w * 2 / 3, 0, w, h), fill='#ef4135')
+        else:
+            u, bords = h / 30, ((-w, -h, 2 * w, 2 * h), (2 * w, -h, -w, 2 * h))
+            for b in bords:
+                d.line(b, fill='#ffffff', width=round(6 * u))
+            rouge, moities = Image.new('L', im.size), Image.new('L', im.size)  # the red diagonals, on one side of the white ones only
+            for b in bords:
+                ImageDraw.Draw(rouge).line(b, fill=255, width=round(4 * u))
+            for x, y, a, b in ((w, h / 2, w, h), (w / 2, h, 0, h), (0, h / 2, 0, 0), (w / 2, 0, w, 0)):
+                ImageDraw.Draw(moities).polygon([(w / 2, h / 2), (x, y), (a, b)], fill=255)
+            im.paste('#c8102e', mask=ImageChops.multiply(rouge, moities))
+            for couleur, e in (('#ffffff', 5 * u), ('#c8102e', 3 * u)):
+                d.rectangle((w / 2 - e, 0, w / 2 + e, h), fill=couleur)
+                d.rectangle((0, h / 2 - e, w, h / 2 + e), fill=couleur)
+        w, h = self.px(24), self.px(16)
+        im = im.resize((w, h), Image.LANCZOS).convert('RGBA')
+        im.putalpha(arrondi(w, h, self.px(3)))
+        return im
+
+    def trait(self, im, points, epais=1.8):
+        """A line through points, drawn four times as large."""
+        m = Image.new('L', (im.width * 4, im.height * 4))
+        d, k = ImageDraw.Draw(m), self.k * 4
+        points = [(x * k, y * k) for x, y in points]
+        d.line(points, fill=255, width=round(epais * k), joint='curve')
+        for x, y in points:
+            r = epais * k / 2
+            d.ellipse((x - r, y - r, x + r, y + r), fill=255)
+        im.paste(IVOIRE, mask=m.resize(im.size, Image.LANCZOS))
+
+    def choix(self, langue, dessus, cadre):
+        """The flag and its arrow, on the window's screen; cadre: the keyboard is on them."""
+        p, (_, _, w, h) = self.px, CHOIX
+        im = Image.new('RGBA', (p(w), p(h)), IVOIRE)
+        im.putalpha(arrondi(*im.size, p(9)).point(lambda v: v * (255 if cadre else 60 if dessus else 32) // 255))
+        if cadre:
+            e = p(2)
+            im.paste('#24272d', (e, e), arrondi(im.width - 2 * e, im.height - 2 * e, p(9) - e))
+        im.alpha_composite(self.drapeau(langue), (p(9), p(6)))
+        self.trait(im, [(39.5, 12), (43.5, 16), (47.5, 12)])
+        return im
+
+    def liste(self, langue, vise):
+        """The open list: a flag per line, a tick on the language in use, vise lit; the names are the window's."""
+        p, (_, w, ligne, m) = self.px, LISTE
+        im = Image.new('RGBA', (p(w), p(2 * m + ligne * len(LANGUES))), '#454a55')
+        im.putalpha(arrondi(*im.size, p(11)))
+        im.paste('#1b1d23', (1, 1), arrondi(im.width - 2, im.height - 2, p(11) - 1))
+        for i, l in enumerate(LANGUES):
+            y = m + ligne * i
+            if l == vise:
+                im.paste('#343841', (p(m), p(y)), arrondi(p(w - 2 * m), p(ligne), p(7)))
+            im.alpha_composite(self.drapeau(l), (p(m + 9), p(y + 9)))
+            if l == langue:
+                self.trait(im, [(w - 28, y + 17), (w - 24.5, y + 20.5), (w - 17, y + 13)])
+        return im
+
 
 class Bouton(tk.Label):
     """A drawn button, for the mouse and the keyboard (Tab, Space, Enter); teinte: 'clair', 'sombre' or 'rouge'. Not a
@@ -272,6 +365,25 @@ class Fenetre:
         self.boutons = [Bouton(r, d, gros, a) for a in (self.installer, self.desinstaller)]
         self.places = [c.create_window(p(741 - 196 * i), p(347), anchor='ne', window=b, state='hidden') for i, b in enumerate(self.boutons)]
 
+        self.langue = ecp_pc.LANGUE = langue_gardee()
+        self.vise, self.depliee, self.cadre, self.photos = None, False, False, {}
+        (droite, haut), (y, large, ligne, m) = CHOIX[:2], LISTE
+        self.choix = c.create_image(p(droite), p(haut), anchor='ne')
+        self.liste = [c.create_image(p(droite), p(y), anchor='ne')] + [
+            c.create_text(p(droite - large + m + 43), p(y + m + ligne * (i + .5) - 1), anchor='w', text=nom, font=police('Bahnschrift', 16), fill=IVOIRE)
+            for i, nom in enumerate(LANGUES.values())]
+        c.bind('<Motion>', lambda e: self.viser(self.dessous(e)))
+        c.bind('<Leave>', lambda e: self.deplier(False))
+        c.bind('<ButtonRelease-1>', lambda e: self.choisir(self.dessous(e)))
+        touches = tk.Frame(r, width=1, height=1, bg=HAUT, takefocus=1)  # what is drawn can't have the keyboard: this can, after the buttons
+        touches.place(x=0, y=0)
+        for ev in ('<space>', '<Return>', '<Up>', '<Down>', '<Escape>'):
+            touches.bind(ev, self.clavier)
+        for ev, v in (('<FocusIn>', True), ('<FocusOut>', False)):
+            touches.bind(ev, lambda e, v=v: (setattr(self, 'cadre', v), self.deplier(False)))
+        r.bind('<FocusOut>', lambda e: self.deplier(False))
+        self.deplier(False)
+
         r.update_idletasks()
         barre = int(r.wm_frame(), 16)
         teinte = lambda s: ctypes.c_int(int(s[5:7] + s[3:5] + s[1:3], 16))
@@ -280,8 +392,8 @@ class Fenetre:
 
         ecp_pc.dire, ecp_pc.jeu_ouvert = self.entendre, lambda: self.joue
         self.icone = pystray.Icon(NOM, Image.open(ICI / 'icone.ico'), NOM, pystray.Menu(
-            pystray.MenuItem('Ouvrir', lambda: self.file.put((self.ouvrir,)), default=True),
-            pystray.MenuItem('Quitter', lambda: self.file.put((self.quitter,)))))
+            pystray.MenuItem(lambda _: self.tr('Ouvrir'), lambda: self.file.put((self.ouvrir,)), default=True),
+            pystray.MenuItem(lambda _: self.tr('Quitter'), lambda: self.file.put((self.quitter,)))))
         self.icone.run_detached()
         threading.Thread(target=self.ecouter, daemon=True).start()
         r.attributes('-alpha', 0)  # Windows shows a new window blank before its first picture
@@ -295,6 +407,61 @@ class Fenetre:
         if EXE:
             threading.Thread(target=self.chercher, daemon=True).start()
         self.boucle()
+
+    # the language
+
+    def tr(self, texte):
+        return ANGLAIS.get(texte, texte) if self.langue == 'en' else texte
+
+    def dessous(self, e):
+        """What is at that point: 'choix' (the flag and its arrow), a language of the open list, or None."""
+        x, y = CHOIX[0] - e.x / self.d.k, e.y / self.d.k
+        if 0 <= x <= CHOIX[2] and 0 <= y - CHOIX[1] <= CHOIX[3]:
+            return 'choix'
+        n = (y - LISTE[0] - LISTE[3]) // LISTE[2]
+        return list(LANGUES)[int(n)] if self.depliee and 0 <= x <= LISTE[1] and 0 <= n < len(LANGUES) else None
+
+    def viser(self, quoi):
+        def photo(nom, *a):
+            if (nom, *a) not in self.photos:
+                self.photos[nom, *a] = ImageTk.PhotoImage(getattr(self.d, nom)(*a))
+            return self.photos[nom, *a]
+        self.vise = quoi
+        self.c.itemconfig(self.choix, image=photo('choix', self.langue, self.depliee or quoi == 'choix', self.cadre))
+        self.c.itemconfig(self.liste[0], image=photo('liste', self.langue, quoi if quoi in LANGUES else None))
+        self.c.config(cursor='hand2' if quoi else '')
+
+    def deplier(self, oui):
+        self.depliee = oui
+        for item in self.liste:
+            self.c.itemconfig(item, state='normal' if oui else 'hidden')
+        self.viser(self.vise if oui else None)
+
+    def choisir(self, quoi):
+        """A click: the flag opens the list or closes it, a language is taken, anything else closes."""
+        if quoi in LANGUES:
+            self.langue = ecp_pc.LANGUE = quoi
+            self.garder_langue()
+            self.icone.update_menu()
+            self.ecrire()
+        self.deplier(quoi == 'choix' and not self.depliee)
+
+    def garder_langue(self):
+        with contextlib.suppress(OSError):
+            REGLAGE.parent.mkdir(parents=True, exist_ok=True)
+            REGLAGE.write_text(self.langue, encoding='utf-8')
+
+    def clavier(self, e):
+        noms = list(LANGUES)
+        if e.keysym == 'Escape':
+            self.deplier(False)
+        elif not self.depliee:
+            self.deplier(True)
+            self.viser(self.langue)
+        elif e.keysym in ('Up', 'Down'):
+            self.viser(noms[(noms.index(self.vise) + (1 if e.keysym == 'Down' else -1)) % len(noms)] if self.vise in noms else self.langue)
+        else:
+            self.choisir(self.vise)
 
     # what other threads have to say goes through self.file: Tk belongs to this one
 
@@ -421,17 +588,19 @@ class Fenetre:
             print(f'{quoi}, {nom} : {pourquoi}')
         if rates:
             s = 's' * (len(rates) > 1)
-            erreur = f'{len(rates)} écran{s} pas {"installé" if quoi == "installer" else "retiré"}{s} : {rates[0][1]}'
+            erreur = self.tr(f'{{}} écran{s} pas {"installé" if quoi == "installer" else "retiré"}{s} : {{}}').format(len(rates), self.tr(rates[0][1]))
         self.file.put((self.fini, quoi, jeu, len(posees), fichiers, erreur))
 
     def avancer(self, quoi, i, nom):
-        self.c.itemconfig(self.detail, text=nom)
+        self.c.itemconfig(self.detail, text=self.tr(nom))
         self.allumer(i + 1 if quoi == 'installer' else N - 1 - i, 2)
 
     def fini(self, quoi, jeu, poses, fichiers, erreur):
         self.occupe, self.jeu, self.erreur, self.apres = None, jeu, erreur, 0
         if jeu and fichiers:  # else the look at the game failed: what was known stays
             self.poses, self.fichiers = poses, fichiers
+        if quoi == 'installer':
+            self.garder_langue()  # taking the app out had removed it
         if quoi == 'installer' and self.poses == N:
             self.balayer([N, 0, N, 0, N, N, N], 90)
         else:
@@ -442,7 +611,7 @@ class Fenetre:
 
     def ecrire(self):
         """The two lines of text and the buttons, from what is known."""
-        n, detail, couleur, temoin = self.poses, '', GRIS, False
+        n, detail, couleur, temoin, tr = self.poses, '', GRIS, False, self.tr
         if self.occupe and (self.occupe != 'etat' or not self.jeu):
             titre = {'etat': 'Recherche du jeu', 'installer': 'Installation', 'desinstaller': 'Désinstallation', 'telecharger': 'Téléchargement'}[self.occupe]
             boutons = []
@@ -451,7 +620,7 @@ class Fenetre:
         elif not self.fichiers:
             titre, boutons = 'Jeu illisible', []
         elif not n and self.fichiers == 'absents':
-            titre, detail, boutons = 'Pas installé', f'{N - 1} voitures', [('Installer', 'clair')]
+            titre, detail, boutons = 'Pas installé', tr('{} voitures').format(N - 1), [('Installer', 'clair')]
         elif n == N and self.fichiers == 'à jour' and not self.nouvelle:
             titre, boutons = 'Installé', [None, ('Désinstaller', 'sombre')]
             vivant = self.pc and self.pc.is_alive()
@@ -459,7 +628,8 @@ class Fenetre:
             temoin = vivant
         else:
             titre, boutons = 'À mettre à jour', [('Mettre à jour', 'clair'), ('Désinstaller', 'sombre')]
-            detail = f'{N - n} écran{"s" * (N - n > 1)} à reposer' if n < N else f'Version {self.nouvelle[0]} disponible' if self.nouvelle else 'Nouvelle version prête'
+            detail = (tr('{} écrans à reposer' if N - n > 1 else '{} écran à reposer').format(N - n) if n < N
+                      else tr('Version {} disponible').format(self.nouvelle[0]) if self.nouvelle else 'Nouvelle version prête')
         if self.erreur:
             detail, couleur, temoin = self.erreur, AMBRE, False
         if self.retrait:
@@ -468,12 +638,12 @@ class Fenetre:
         p, place = self.d.px, 0
         for b, item, dit in zip(self.boutons, self.places, boutons + [None] * 2):
             if dit:
-                b.montrer(*dit)
+                b.montrer(tr(dit[0]), dit[1])
                 self.c.coords(item, p(741 - 196 * place), p(347))
                 place += 1
             self.c.itemconfig(item, state='normal' if dit else 'hidden')
-        self.c.itemconfig(self.titre, text=titre)
-        self.c.itemconfig(self.detail, text=detail, fill=couleur, width=p(LARGEUR - 48 - 196 * place - 16))
+        self.c.itemconfig(self.titre, text=tr(titre))
+        self.c.itemconfig(self.detail, text=tr(detail), fill=couleur, width=p(LARGEUR - 48 - 196 * place - 16))
         self.c.coords(self.detail, p(48 if temoin else 28), p(389))
         self.c.itemconfig(self.temoin, state='normal' if temoin else 'hidden')
 
@@ -552,7 +722,7 @@ class Fenetre:
         self.root.withdraw()
         if not self.prevenu:
             self.prevenu = True
-            self.icone.notify('EVO-CarPlay PC reste en marche ici.', NOM)
+            self.icone.notify(self.tr('EVO-CarPlay PC reste en marche ici.'), NOM)
 
     def quitter(self):
         if self.occupe:  # never in the middle of a page

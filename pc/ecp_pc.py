@@ -50,6 +50,7 @@ DOSSIER = Path.home() / 'Saved Games' / 'ACE' / 'mods' / 'uiresources' / 'ecp'
 JOURNAUX = Path.home() / 'Saved Games' / 'ACE' / 'Logs'
 TRANCHE = 50  # ms between two m-*.json: a click reaches the screen in about 0.1 s
 GARDE = 50  # m-*.json left for the screen: 2.5 s
+LANGUE = 'fr'  # of the car's screen: EVO-CarPlay.exe puts 'en' here
 REPOS = 5  # s before the sound's process, when it stops by itself, is started again
 UTC = datetime.timezone.utc
 # Spotify (Spotify.exe, or SpotifyAB.SpotifyMusic_… from the Store) and Apple Music (AppleInc.AppleMusicWin_…!App)
@@ -583,6 +584,8 @@ def suivre(dossier, journaux, arret):
             e = {**vu['etat'], **toucher.etat(ms)}
             if vu['etat'] and vu['vol'] is not None:
                 e['vol'] = vu['vol']
+            if LANGUE != 'fr':
+                e['lang'] = LANGUE
             if toucher.noms != noms:  # the one before may still be on its way to the screen
                 noms, listes = dict(toucher.noms), (listes + [str(n)])[-2:]
                 ecrire(dossier, f'noms-{n}.txt', json.dumps(noms, ensure_ascii=False))
