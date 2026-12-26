@@ -67,10 +67,18 @@ f.ajouter(np.ones((2, 40 * B), 'f4'))
 assert f.lire().all() and f.x.shape[1] < 3 * B  # a hitch: caught up at once
 
 
+# the share: the music found in the game's sound even far louder, a tune that repeats itself included; not found when it is not there
+air = sum(np.sin(2 * np.pi * f * np.arange(3 * h.TAUX) / h.TAUX) for f in (220, 330, 440)) * .02 + rng.standard_normal(3 * h.TAUX) * .003
+moteur = np.convolve(rng.standard_normal(h.TAUX + 200), np.ones(200) / 14, 'valid')[:h.TAUX] * .2
+for avec, attendu in ((1, True), (.5, True), (0, False)):
+    la, combien = h.part(avec * air[90000:90000 + h.TAUX] + moteur, air)
+    assert la == attendu and (not la or abs(combien - avec) < .35), (avec, la, combien)
+assert h.part(moteur, 0 * air) is None  # nothing was played
+
 # the player's channels, with a made-up player, card and game
 class Son:
     def __init__(self, pid=7, voies=1.0):
-        self.State, self.ProcessId, self.voies = 1, pid, voies
+        self.State, self.ProcessId, self.voies, self.sortie = 1, pid, voies, ('casque', 'son casque')
 
     def channelAudioVolume(self):
         return self
@@ -88,9 +96,11 @@ class Son:
 
 class Carte:
     """Captures what the player plays, a note at half volume, as Windows does, after its channels; plays at the pace of time."""
-    fort = []
+    fort, sur = [], None
 
-    def __init__(self, pid=None):
+    def __init__(self, pid_ou_sortie):
+        if isinstance(pid_ou_sortie, str):
+            Carte.sur = pid_ou_sortie
         self.pris = self.t0 = time.perf_counter()
         self.joue, self.client = 0, SimpleNamespace(Stop=lambda: None)
 
@@ -128,11 +138,10 @@ def refus(pid):
 
 
 refus.fois = 0
-monde = SimpleNamespace(sons=[Son()], lieu=False, sortie='casque')  # nobody drives yet
+monde = SimpleNamespace(sons=[Son()], lieu=False)  # nobody drives yet
 h.sons = lambda joueur: [s for s in monde.sons if s.State != 2]
 h.Entree = h.Sortie = Carte
-sortie = SimpleNamespace(GetId=lambda: monde.sortie)
-h.AudioUtilities = SimpleNamespace(GetDeviceEnumerator=lambda: SimpleNamespace(GetDefaultAudioEndpoint=lambda *a: sortie))
+h.sessions, h.sorties, h.nom = lambda joueur: monde.sons, lambda: [('casque', 'son casque'), ('enceintes', 'ses enceintes')], str
 h.lieu = lambda ordres: monde.lieu
 h.sys.stdin = Fil()
 
@@ -182,9 +191,14 @@ with tempfile.TemporaryDirectory() as d:
     monde.lieu = None  # seen from outside
     attendre(lambda: son.voies == h.BAS)
     Carte.fort.clear()
-    monde.sortie = 'enceintes'  # another output: opened again there
-    attendre(lambda: son.voies == 1, 1)
-    attendre(lambda: son.voies == h.BAS and Carte.fort)
+    assert Carte.sur == 'son casque'
+    ailleurs = Son(9)  # it goes on, on another output (Windows', or Wave Link's for music): opened again there, the old one put right
+    ailleurs.sortie = 'enceintes', 'ses enceintes'
+    son.State = 0
+    monde.sons = [son, ailleurs]
+    attendre(lambda: ailleurs.voies == h.BAS and Carte.sur == 'ses enceintes' and Carte.fort)
+    assert son.voies == 1
+    son = ailleurs
     Fil.lignes.append('{"joueur": null}')  # « Son : Normal »
     attendre(lambda: son.voies == 1 and not marque.exists(), 1)
     Fil.lignes.append('{"joueur": "Spotify"}')
@@ -208,14 +222,15 @@ with tempfile.TemporaryDirectory() as d:
         Fil.lignes.append(None)  # what listened for it in this process
         attendre(lambda: not Fil.lignes)
     # on its own, the app gone: it waits for that player, but not once another one of these has turned one down
+    monde.sons = []
     for autre in (False, True):
-        marque.write_text('Spotify')
+        marque.write_text('Spotify\ncasque')
         Fil.lignes.append(None)
         fil = threading.Thread(target=h.main, args=(marque,), daemon=True)
         fil.start()
         time.sleep(.5)
         assert fil.is_alive() and marque.exists()
-        monde.sons = [Son(11, h.BAS)]
+        monde.sons = [Son(11, h.BAS)]  # on that same output: a sound of it elsewhere would not do
         if autre:
             marque.write_text('Spotify')
         fil.join(3)

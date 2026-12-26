@@ -1,4 +1,4 @@
-// EVO-CarPlay: the centre screen app (styles A and B; home, map, music, settings).
+// EVO-CarPlay: the centre screen app (styles A and B; home, map, music, radio, settings).
 // crochet.py adds one line to the car's screen page that loads this file from
 // Saved Games\ACE\mods\uiresources\ecp, which the game serves as coui://uiresources/ecp/.
 // Game data: ModelCurrentCar (pushed into the page), other models through engine.call('get<Model>').
@@ -36,7 +36,8 @@
   var ACC = '#8ab4f8', ROUTE = '#ff3b30';
   var LIGHTS = 5;  // steps of brightness
 
-  // the screen's own choice of style, kept between drives
+  // what is chosen on the screen, from one car to the next; the game's localStorage goes when the game does (seen 26/12), so each
+  // choice is told to the PC app too (choose), which gives them back at the next run (setChoices)
   var keep = function (k, v) {
     try {
       if (v === undefined) return localStorage.getItem('ecp.' + k);
@@ -44,16 +45,24 @@
     } catch (e) {}
     return null;
   };
-  var S = { style: window.ECP_STYLE || (keep('style') === 'b' ? 'b' : 'a'), app: window.ECP_APP || 'home', calib: false,
+  var S = { app: window.ECP_APP || 'home', calib: false,
             mode: '', track: '', song: null, art: '', cot: null, poi: [], poiKey: '', route: '', way: [], at: 0, autos: '', cars: {},
-            names: {}, mates: JSON.parse(keep('mates') || '[]'), list: [], page: 0,
-            zoom: Math.max(ZMIN, Math.min(ZMAX, Math.round(+keep('zoom') || 0))),
-            light: Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS))), night: keep('night') || 'auto', sound: keep('sound') || 'normal',
+            names: {}, list: [], page: 0,
+            radio: null, stations: [], pick: false,  // the station that is on, all of them [id, name, colour], whether they show instead of it
             lang: keep('lang') || 'fr' };
+  function choices() {
+    S.style = window.ECP_STYLE || (keep('style') === 'b' ? 'b' : 'a');
+    S.zoom = Math.max(ZMIN, Math.min(ZMAX, Math.round(+keep('zoom') || 0)));
+    S.light = Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS)));
+    S.night = keep('night') || 'auto';
+    S.sound = keep('sound') || 'voiture';
+    try { S.mates = JSON.parse(keep('mates') || '[]'); } catch (e) { S.mates = []; }
+  }
+  choices();
   // the language chosen in EVO-CarPlay.exe comes in m-<n>.json; kept, for when no PC app says it
   var EN = { 'Rien en lecture': 'Nothing playing', 'Luminosité': 'Brightness', 'Mode nuit': 'Night mode', Oui: 'On', Non: 'Off', Son: 'Sound', Voiture: 'Car',
              Toucher: 'Touch', 'Régler': 'Adjust', Potes: 'Friends', Choisir: 'Pick', 'Aucun autre joueur': 'No other players',
-             Carte: 'Map', Musique: 'Music', 'Réglages': 'Settings' };
+             Carte: 'Map', Musique: 'Music', 'Réglages': 'Settings', 'EN DIRECT': 'LIVE', 'Station injoignable': 'Station unavailable' };
   var T = function (s) { return S.lang === 'en' && EN[s] || s; };
   var maps = [], runs = [];
   var log = function () { console.log.apply(console, ['[ECP]'].concat([].slice.call(arguments))); };
@@ -63,6 +72,11 @@
   var send = function (line) {
     console.log('[ECP>] ' + line);
     for (var i = 0; i < 3; i++) console.log('[ECP-] ' + FILL);
+  };
+  // shortcut: a line of the log holds some 70 friends; send them in parts if anybody has more
+  var choose = function (k, v) {
+    keep(k, v);
+    send('garde ' + k + ' ' + encodeURIComponent(v));
   };
   var json = function (v) {
     try { return JSON.stringify(v, function (k, x) { return typeof x === 'bigint' ? String(x) : x; }); }
@@ -111,7 +125,9 @@
     pause: '<rect x="13" y="10" width="7" height="28" rx="2" fill="currentColor" stroke="none"/><rect x="28" y="10" width="7" height="28" rx="2" fill="currentColor" stroke="none"/>',
     prev: '<path d="M12 11 V37"/><path d="M38 11 L17 24 L38 37 Z" fill="currentColor"/>',
     next: '<path d="M36 11 V37"/><path d="M10 11 L31 24 L10 37 Z" fill="currentColor"/>',
+    radio: '<path d="M13 17 L34 8"/><rect x="7" y="17" width="34" height="23" rx="5"/><circle cx="18" cy="28.5" r="5" fill="currentColor"/><path d="M29 25 H34 M29 32 H34"/>',
     target: '<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6" fill="currentColor"/>',
+    list: '<path d="M19 13 H40 M19 24 H40 M19 35 H40 M8.9 13 H9.1 M8.9 24 H9.1 M8.9 35 H9.1"/>',
     plus: '<path d="M24 11 V37 M11 24 H37"/>',
     minus: '<path d="M11 24 H37"/>',
     left: '<path d="M29 11 L16 24 L29 37"/>',
@@ -128,30 +144,55 @@
   var esc = function (s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; });
   };
-  var playing = function () { return !!(S.song && S.song.playing); };
-  var art = function (size) { return '<div class="art ' + size + '">' + ic('music', 'rgba(255,255,255,.85)') + '</div>'; };
+  // the station that is on, told as a song: .air, its [id, name, colour]
+  var onAir = function () {
+    var r = S.radio, k = r && (S.stations.filter(function (s) { return s[0] === r.id; })[0] || [r.id, '', '#444']);
+    return r && { air: k, title: r.down ? T('Station injoignable') : r.title || k[1], artist: r.down || r.title ? k[1] : '', playing: r.playing, live: r.live, vol: r.vol };
+  };
+  var source = function () { return onAir() || S.song; };  // what plays, whichever app it comes from
+  var tint = function (c) { return 'background:linear-gradient(155deg,' + c + ' 0%,#0b0f19 130%)'; };
+  var art = function (size, s) {
+    return s && s.air ? '<div class="cover ' + size + '" style="' + tint(s.air[2]) + '"><div>' + esc(s.air[1]) + '</div></div>'
+      : '<div class="art ' + size + '">' + ic('music', 'rgba(255,255,255,.85)') + '</div>';
+  };
   var line = function (cls, s) { return '<div class="' + cls + '"><div class="run"><div>' + esc(s) + '</div></div></div>'; };
-  var words = function () { return line('title', S.song ? S.song.title : T('Rien en lecture')) + line('artist', S.song && S.song.artist); };
-  var prog = function () {
-    return '<div class="prog"><div class="pbar"><div class="pfill"></div></div><div class="ptimes row"><div class="tnow"></div><div class="sp"></div><div class="tend"></div></div></div>';
+  var words = function (s) { return line('title', s ? s.title : T('Rien en lecture')) + line('artist', s && s.artist); };
+  var prog = function (s) {
+    return s && s.air ? '<div class="live' + (s.live ? '' : ' wait') + '">' + T('EN DIRECT') + '</div>' : '<div class="prog"><div class="pbar"><div class="pfill"></div></div><div class="ptimes row"><div class="tnow"></div><div class="sp"></div><div class="tend"></div></div></div>';
   };
   // two round buttons with a level between them
   var stepper = function (less, more, level, icons) {
     return '<div class="stepper row"><div class="zb" ' + less + '>' + ic(icons[0]) + '</div><div class="lbar"><div class="lfill" style="width:' + level + '%"></div></div><div class="zb" ' +
       more + '>' + ic(icons[1]) + '</div></div>';
   };
-  var volume = function () {
-    return S.song && S.song.vol != null ? '<div class="sp"></div>' + stepper('data-cmd="vol-"', 'data-cmd="vol+"', S.song.vol, ['quiet', 'loud']) : '';
+  var to = function (s, cmd) { return 'data-cmd="' + (s && s.air ? 'radio ' : '') + cmd + '"'; };  // the player, or the radio
+  var volume = function (s) {
+    return s && s.vol != null ? '<div class="sp"></div>' + stepper(to(s, 'vol-'), to(s, 'vol+'), s.vol, ['quiet', 'loud']) : '';
   };
-  // the song before, play or pause (its class and colour), the next one
-  var keys = function (cls, c) {
-    return '<div class="cb" data-cmd="prev">' + ic('prev') + '</div><div class="cb' + cls + '" data-cmd="toggle">' +
-      ic(playing() ? 'pause' : 'play', c) + '</div><div class="cb" data-cmd="next">' + ic('next') + '</div>';
+  // the song (or the station) before, play or pause (its class and colour), the next one
+  var keys = function (s, cls, c) {
+    return '<div class="cb" ' + to(s, 'prev') + '>' + ic('prev') + '</div><div class="cb' + cls + '" ' + to(s, 'toggle') + '>' +
+      ic(s && s.playing ? 'pause' : 'play', c) + '</div><div class="cb" ' + to(s, 'next') + '>' + ic('next') + '</div>';
   };
-  var ctrls = function (more) { return '<div class="ctrls row">' + keys(' big', S.style === 'a' ? '#111' : '#0b1a33') + (more || '') + '</div>'; };
-  var music = function () { return '<div class="music row">' + art('big') + '<div class="info">' + words() + prog() + ctrls(volume()) + '</div></div>'; };
+  var ctrls = function (s, more) { return '<div class="ctrls row">' + keys(s, ' big', S.style === 'a' ? '#111' : '#0b1a33') + (more || '') + '</div>'; };
+  var player = function (s) { return '<div class="music row' + (s && s.air ? ' air' : '') + '">' + art('big', s) + '<div class="info">' + words(s) + prog(s) + ctrls(s, volume(s)) + '</div></div>'; };
   var mini = function () {
-    return '<div class="mini col">' + art('small') + '<div class="mtext">' + words() + '</div><div class="row">' + keys('') + '</div></div>';
+    var s = source();
+    return '<div class="mini col">' + art('small', s) + '<div class="mtext">' + words(s) + '</div><div class="row">' + keys(s, '') + '</div></div>';
+  };
+  // the radio: the station that is on, or all of them, three across (two on an upright screen)
+  var perRadio = function () { return TALL ? 16 : S.style === 'b' ? 12 : 15; };
+  var arrows = function (pages) {
+    return pages > 1 ? '<div class="zb" data-page="-1">' + ic('left') + '</div><div class="mpage">' + (S.page + 1) + ' / ' + pages + '</div><div class="zb" data-page="1">' + ic('right') + '</div>' : '';
+  };
+  var radio = function () {
+    var on = onAir(), n = perRadio();
+    if (on && !S.pick) return player(on) + '<div class="zb all" data-go="stations">' + ic('list') + '</div>';
+    return '<div class="mates stations col"><div class="mhead row"><div class="sname">Radio</div><div class="sp"></div>' + arrows(Math.ceil(S.stations.length / n)) +
+      '</div><div class="mgrid row">' + S.stations.slice(S.page * n, S.page * n + n).map(function (s) {
+        return '<div class="mate row' + (on && on.air[0] === s[0] ? ' on' : '') + '" data-station="' + s[0] + '"><div class="tag" style="background:' + s[2] + '">' +
+          esc(s[1].charAt(0).toUpperCase()) + '</div><div class="mname">' + esc(s[1]) + '</div></div>';
+      }).join('') + '</div></div>';
   };
   var mapv = function (cls) {
     return '<div class="mapv ' + cls + '"><div class="chart"></div><div class="tsq"></div><div class="arrow">' + ME + '</div></div>';
@@ -205,7 +246,7 @@
   var mates = function () {
     var n = perPage(), pages = Math.ceil(S.list.length / n), here = Object.keys(S.names).map(function (k) { return S.names[k]; });
     return '<div class="mates col"><div class="mhead row"><div class="zb" data-go="set">' + ic('left') + '</div><div class="sname">' + T('Potes') + '</div><div class="sp"></div>' +
-      (pages > 1 ? '<div class="zb" data-page="-1">' + ic('left') + '</div><div class="mpage">' + (S.page + 1) + ' / ' + pages + '</div><div class="zb" data-page="1">' + ic('right') + '</div>' : '') +
+      arrows(pages) +
       '</div><div class="mgrid row">' + (S.list.slice(S.page * n, S.page * n + n).map(function (name) {
         return '<div class="mate row' + (isMate(name) ? ' on' : '') + (here.indexOf(name) < 0 ? ' away' : '') + '" data-mate="' + esc(name) + '">' +
           (isMate(name) ? MATE : OTHER) + '<div class="mname">' + esc(name) + '</div></div>';
@@ -220,24 +261,24 @@
     return (1 - Math.max(0.2, (S.light + 1) / (LIGHTS + 1) * (night ? 0.5 : 1))).toFixed(2);
   };
 
-  var page = function () { return S.app === 'music' ? music() : S.app === 'set' ? settings() : mates(); };
+  var page = function () { return S.app === 'music' ? player(S.song) : S.app === 'radio' ? radio() : S.app === 'set' ? settings() : mates(); };
 
   function renderA() {
-    var dock = '<div class="dock col"><div class="clock"></div><div class="col">' + ['map', 'music'].map(function (a) {
+    var dock = '<div class="dock col"><div class="clock"></div><div class="col">' + ['map', 'music', 'radio'].map(function (a) {
       return '<div class="dicon' + (S.app === a ? ' on' : '') + '" data-go="' + a + '"><div class="dtile t-' + a + '">' + ic(a) + '</div></div>';
     }).join('') + '</div><div class="dhome' + (S.app === 'home' ? ' on' : '') + '" data-go="home">' + ic('home') + '</div></div>';
     var main = S.app === 'map' ? mapv('withmini') + mini() + zoomer() : S.app !== 'home' ? page()
-      : '<div class="grid row">' + [['map', 'Carte'], ['music', 'Musique'], ['set', 'Réglages']].map(function (x) {
+      : '<div class="grid row">' + [['map', 'Carte'], ['music', 'Musique'], ['radio', 'Radio'], ['set', 'Réglages']].map(function (x) {
         return '<div class="app col" data-go="' + x[0] + '"><div class="aicon t-' + x[0] + '">' + ic(x[0]) + '</div><div class="alabel">' + T(x[1]) + '</div></div>';
       }).join('') + '</div>';
     return '<div class="A fill row">' + dock + '<div class="main">' + main + '</div></div>';
   }
   function renderB() {
-    var btn = function (a) { return '<div class="nbtn' + (S.app === a ? ' on' : '') + '" data-go="' + a + '">' + ic(a, S.app === a ? ACC : '#e8eaed') + '</div>'; };
-    var nav = '<div class="nav row">' + btn('home') + btn('map') + btn('music') + '<div class="sp"></div>' + btn('set') + '<div class="clock"></div></div>';
+    var s = source(), btn = function (a) { return '<div class="nbtn' + (S.app === a ? ' on' : '') + '" data-go="' + a + '">' + ic(a, S.app === a ? ACC : '#e8eaed') + '</div>'; };
+    var nav = '<div class="nav row">' + btn('home') + btn('map') + btn('music') + btn('radio') + '<div class="sp"></div>' + btn('set') + '<div class="clock"></div></div>';
     var main = S.app === 'map' ? mapv('withmini') + mini() + zoomer() : S.app !== 'home' ? page()
-      : '<div class="split row"><div class="card mapcard" data-go="map">' + mapv('') + '</div><div class="card media col"><div class="row">' + art('small') +
-        '<div class="mtext">' + words() + '</div></div>' + prog() + ctrls() + '</div></div>';
+      : '<div class="split row"><div class="card mapcard" data-go="map">' + mapv('') + '</div><div class="card media col"><div class="row">' + art('small', s) +
+        '<div class="mtext">' + words(s) + '</div></div>' + prog(s) + ctrls(s) + '</div></div>';
     return '<div class="B fill col"><div class="main">' + main + '</div>' + nav + '</div>';
   }
   function render() {
@@ -278,6 +319,7 @@
     qa('.pfill').forEach(function (e) { e.style.width = (dur ? Math.min(100, pos / dur * 100) : 0) + '%'; });
     qa('.tnow').forEach(function (e) { e.textContent = dur ? mmss(pos) : ''; });
     qa('.tend').forEach(function (e) { e.textContent = dur ? '-' + mmss(dur - pos) : ''; });
+    s = S.app === 'radio' ? S.radio : s;
     qa('.music .lfill').forEach(function (e) { e.style.width = (s && s.vol || 0) + '%'; });
   }
 
@@ -544,7 +586,7 @@
   // screen seen in perspective, which moves a little with the camera, is never exact)
   function tap(u, v) {
     var b = root.getBoundingClientRect(), x = b.left + u * b.width, y = b.top + v * b.height, hit = null, best = 9 * U;
-    qa('[data-go],[data-style],[data-cmd],[data-zoom],[data-light],[data-night],[data-sound],[data-mate],[data-page]').forEach(function (e) {
+    qa('[data-go],[data-style],[data-cmd],[data-zoom],[data-light],[data-night],[data-sound],[data-mate],[data-page],[data-station]').forEach(function (e) {
       var r = e.getBoundingClientRect();
       var dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), d = Math.sqrt(dx * dx + dy * dy);
       if (d <= best) { best = d; hit = e; }
@@ -552,45 +594,53 @@
     var go = hit && hit.getAttribute('data-go'), style = hit && hit.getAttribute('data-style'), cmd = hit && hit.getAttribute('data-cmd');
     var zoom = hit && hit.getAttribute('data-zoom'), light = hit && hit.getAttribute('data-light'), night = hit && hit.getAttribute('data-night');
     var mate = hit && hit.getAttribute('data-mate'), turned = hit && hit.getAttribute('data-page');
-    var sound = hit && hit.getAttribute('data-sound');
-    log('tap', u.toFixed(3), v.toFixed(3), go || style || cmd || (zoom ? 'zoom ' + zoom : light ? 'light ' + light : night ? 'night ' + night : sound ? 'sound ' + sound : mate ? 'mate' : turned ? 'page ' + turned : '-'));
-    if (go) S.app = go;
+    var sound = hit && hit.getAttribute('data-sound'), tuned = hit && hit.getAttribute('data-station');
+    log('tap', u.toFixed(3), v.toFixed(3), go || style || cmd || (zoom ? 'zoom ' + zoom : light ? 'light ' + light : night ? 'night ' + night : sound ? 'sound ' + sound : mate ? 'mate' : tuned ? 'station ' + tuned : turned ? 'page ' + turned : '-'));
+    if (go === 'radio' || go === 'stations') {
+      S.pick = go === 'stations';
+      S.page = 0;
+      S.app = 'radio';
+    } else if (go) S.app = go;
+    if (tuned) {  // the one that is on already: back to it
+      if (!(S.radio && S.radio.playing && S.radio.id === tuned)) send('radio ' + tuned);
+      S.pick = false;
+    }
     if (go === 'mates') {
       S.list = players();
       S.page = 0;
     }
     if (style) {
       S.style = style;
-      keep('style', style);
+      choose('style', style);
     }
-    if (cmd) send(cmd === 'calib' ? 'calib' : 'media ' + cmd);
+    if (cmd) send(cmd === 'calib' || cmd.indexOf('radio ') === 0 ? cmd : 'media ' + cmd);
     if (zoom) {  // the maps redraw at the next frame; the choice is kept between drives, as the style
       S.zoom = Math.max(ZMIN, Math.min(ZMAX, S.zoom + +zoom));
-      keep('zoom', S.zoom);
+      choose('zoom', S.zoom);
     }
     if (light) {
       S.light = Math.max(1, Math.min(LIGHTS, S.light + +light));
-      keep('light', S.light);
+      choose('light', S.light);
     }
     if (night) {
       S.night = night;
-      keep('night', night);
+      choose('night', night);
     }
     if (sound) {  // the PC app plays the song, through the car's doors or as it is
       S.sound = sound;
-      keep('sound', sound);
+      choose('sound', sound);
       send('son ' + sound);
     }
     if (mate) {
       if (isMate(mate)) S.mates.splice(S.mates.indexOf(mate), 1);
       else S.mates.push(mate);
-      keep('mates', JSON.stringify(S.mates));
+      choose('mates', JSON.stringify(S.mates));
     }
     if (turned) {  // past the last one, the first again
-      var pages = Math.ceil(S.list.length / perPage());
+      var pages = S.app === 'radio' ? Math.ceil(S.stations.length / perRadio()) : Math.ceil(S.list.length / perPage());
       S.page = (S.page + +turned + pages) % pages;
     }
-    if (go || style || light || night || sound || mate || turned) render();
+    if (go || style || light || night || sound || mate || turned || tuned) render();
     var ring = document.createElement('div');
     ring.className = 'ring';
     ring.style.left = u * 100 + '%';
@@ -603,6 +653,21 @@
     S.lang = l;
     keep('lang', l);
     render();
+  }
+  // the choices of the game's last runs, once: whatever this run has not chosen yet
+  var choicesId = '';
+  function setChoices(id) {
+    if (!id || choicesId) return;
+    choicesId = id;
+    read('choix-' + id + '.txt', function (t) {
+      var c, sound = S.sound;
+      try { c = JSON.parse(t); } catch (e) { choicesId = ''; return; }
+      for (var k in c) if (keep(k) === null) keep(k, c[k]);
+      choices();
+      if (S.sound !== sound) send('son ' + S.sound);
+      log('choices', Object.keys(c).join(','));
+      render();
+    });
   }
   function setCalib(k) {
     if (k === S.calib) return;
@@ -624,6 +689,24 @@
     }
     if (changed) render();
     else if (louder) paintSong();
+  }
+  // the radio, as the PC app has it, and its stations, in a file of their own
+  function setRadio(r) {
+    r = r || null;
+    var key = function (k) { return k ? [k.id, k.title, k.playing, k.live, k.down].join('|') : ''; };
+    var changed = key(r) !== key(S.radio), louder = r && S.radio && r.vol !== S.radio.vol;
+    S.radio = r;
+    if (changed) render();
+    else if (louder) paintSong();
+  }
+  var stationsId = '';
+  function setStations(id) {
+    if (!id || id === stationsId) return;
+    stationsId = id;
+    read('radios-' + id + '.txt', function (t) {
+      try { S.stations = JSON.parse(t); } catch (e) { stationsId = ''; }
+      if (S.app === 'radio') render();
+    });
   }
   // the other cars, 'number,x,y,heading …' as the HUD saw them, once a second: each one goes on at the speed it had
   // between its last two places, and the gap between where it is drawn and its new place closes in 0.6 s (no jumps)
@@ -689,6 +772,7 @@
         if (++miss === MISS) {  // 2 s without a file: a late one now and then is no absence
           log('no PC app');
           setSong(null);
+          setRadio(null);
           setCalib(false);
           setAutos('');
           setNames('');
@@ -706,7 +790,10 @@
         }
       });
       setLang(v.lang || 'fr');
+      setChoices(v.choix);
       setCalib(!!v.calib);
+      setStations(v.stations);
+      setRadio(v.radio);
       setSong(v.title ? v : null);
       setAutos(v.autos);
       setNames(v.noms);

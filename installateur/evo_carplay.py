@@ -2,7 +2,8 @@
 (pc\\ecp_pc.py) from the moment it opens; closing the window leaves it at work behind an icon by the clock. When GitHub has
 a newer version (outils\\maj.py), its main button gets that one first, which then starts by itself and goes on.
 The window is a dash: one shift light per game page the app is hooked to, over a screen that shows the song and, in its
-corner, the language: the window's and the car's screens' (ANGLAIS, ecp_pc.LANGUE).
+corner, the language: the window's and the car's screens' (ANGLAIS, ecp_pc.LANGUE). « Journal », under it, shows the log to send when
+something does not work.
 fabriquer.py builds the exe. ECP_JEU and ECP_ACE stand in for the game's package and Saved Games\\ACE (tests)."""
 import base64
 import contextlib
@@ -10,6 +11,7 @@ import ctypes
 import io
 import json
 import os
+import platform
 import queue
 import subprocess
 import sys
@@ -31,18 +33,19 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageTk
 import ecp_pc  # noqa: E402
 import installation as inst  # noqa: E402
 import maj  # noqa: E402
+import radio  # noqa: E402
 
 NOM = 'EVO-CarPlay'
-VERSION = '4.1'  # its tag on GitHub: only a higher one is offered
+VERSION = '4.2'  # its tag on GitHub: only a higher one is offered
 EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
 # the dash, in units of 1/96 inch
-LARGEUR, HAUTEUR = 760, 436
+LARGEUR, HAUTEUR = 760, 446
 BOITIER = (24, 8, 736, 324)  # the black unit holding the lights and the screen
 ECRAN = (38, 54, 722, 310)
 PLAT = 334  # under it the dash is one flat colour: the buttons are real widgets
 HAUT, BAS = '#30333a', '#1d1f23'
-IVOIRE, GRIS, ENCRE, AMBRE = '#f2efe8', '#a3a7af', '#17181c', '#ffb340'
+IVOIRE, GRIS, DISCRET, ENCRE, AMBRE = '#f2efe8', '#a3a7af', '#7d828c', '#17181c', '#ffb340'
 VOYANTS = ['#2fe36c'] * 8 + ['#ff3b30'] * 7 + ['#4a83ff'] * 7
 VERT = VOYANTS[0]
 LANGUES = {'fr': 'Français', 'en': 'English'}
@@ -65,7 +68,8 @@ ANGLAIS = {
     'Ses fichiers sont inaccessibles : ferme le jeu, puis rouvre cette fenêtre.': 'Its files can’t be opened: close the game, then open this window again.',
     '{} écran pas installé : {}': '{} screen not installed: {}', '{} écrans pas installés : {}': '{} screens not installed: {}',
     '{} écran pas retiré : {}': '{} screen not removed: {}', '{} écrans pas retirés : {}': '{} screens not removed: {}',
-    'absente du jeu': 'not in the game', 'HUD du jeu': 'Game HUD'}
+    'absente du jeu': 'not in the game', 'HUD du jeu': 'Game HUD', 'Journal': 'Log'}
+JOURNAL = Path(tempfile.gettempdir(), NOM + '.log')
 
 
 def rgb(c):
@@ -111,6 +115,32 @@ def langue_gardee():
     except (OSError, ValueError):
         langue = ''
     return langue if langue in LANGUES else 'fr'
+
+
+class Journal:
+    """The log: kept from one start to the next, its older half dropped past 400 KB. It is made to be sent: the user's folder, which bears
+    their name, becomes ~."""
+
+    def __init__(self):
+        with contextlib.suppress(OSError):
+            t = JOURNAL.read_bytes()
+            if len(t) > 400_000:
+                JOURNAL.write_bytes(t[t.find(b'\n', len(t) // 2) + 1:])
+        self.f, moi = open(JOURNAL, 'a', encoding='utf-8', errors='replace', buffering=1), str(Path.home())
+        self.moi = moi.replace('\\', '\\\\'), moi  # as Python quotes it, then as it is
+
+    def write(self, t):
+        for moi in self.moi:
+            t = t.replace(moi, '~')
+        return self.f.write(t)
+
+    def flush(self):
+        self.f.flush()
+
+
+def montrer_journal():
+    """In its folder, ready to be dropped in a message."""
+    subprocess.Popen(['explorer', '/select,', str(JOURNAL)])
 
 
 class Dessins:
@@ -338,7 +368,7 @@ class Fenetre:
         self.jeu, self.occupe, self.erreur, self.poses, self.fichiers = None, None, '', 0, ''
         self.pc, self.arret, self.apres, self.ailleurs, self.prevenu = None, threading.Event(), 0, False, False
         self.cle, self.retrait, self.demande, self.joue, self.regard = None, None, 0, False, 0
-        self.nouvelle, self.relance = None, False
+        self.nouvelle, self.relance, self.bilan = None, False, ''
 
         police = lambda nom, taille: tkinter.font.Font(family=nom, size=-p(taille))
         self.polices = {'titre': police('Segoe UI Semibold', 29), 'artiste': police('Segoe UI', 19)}
@@ -358,6 +388,7 @@ class Fenetre:
         self.barre = arrondi(p(398), p(5), p(2.5))
         self.jauge = c.create_image(p(x), p(y + 162), anchor='nw')
         self.titre = c.create_text(p(28), p(352), anchor='nw', font=police('Bahnschrift SemiBold', 27), fill=IVOIRE)
+        self.lien = c.create_text(p(28), p(417), anchor='nw', font=police('Bahnschrift', 13), fill=DISCRET)
         self.detail = c.create_text(p(28), p(389), anchor='nw', font=police('Bahnschrift', 16), fill=GRIS)
         self.vert = ImageTk.PhotoImage(d.voyant(VERT, 2, 8, 4))
         self.temoin = c.create_image(p(33), p(400), state='hidden', image=self.vert)
@@ -393,6 +424,7 @@ class Fenetre:
         ecp_pc.dire, ecp_pc.jeu_ouvert = self.entendre, lambda: self.joue
         self.icone = pystray.Icon(NOM, Image.open(ICI / 'icone.ico'), NOM, pystray.Menu(
             pystray.MenuItem(lambda _: self.tr('Ouvrir'), lambda: self.file.put((self.ouvrir,)), default=True),
+            pystray.MenuItem(lambda _: self.tr('Journal'), montrer_journal),
             pystray.MenuItem(lambda _: self.tr('Quitter'), lambda: self.file.put((self.quitter,)))))
         self.icone.run_detached()
         threading.Thread(target=self.ecouter, daemon=True).start()
@@ -414,7 +446,10 @@ class Fenetre:
         return ANGLAIS.get(texte, texte) if self.langue == 'en' else texte
 
     def dessous(self, e):
-        """What is at that point: 'choix' (the flag and its arrow), a language of the open list, or None."""
+        """What is at that point: 'choix' (the flag and its arrow), a language of the open list, 'journal' (its link) or None."""
+        x0, y0, x1, y1 = self.c.bbox(self.lien)
+        if x0 - 6 <= e.x <= x1 + 6 and y0 - 4 <= e.y <= y1 + 6:
+            return 'journal'
         x, y = CHOIX[0] - e.x / self.d.k, e.y / self.d.k
         if 0 <= x <= CHOIX[2] and 0 <= y - CHOIX[1] <= CHOIX[3]:
             return 'choix'
@@ -429,6 +464,7 @@ class Fenetre:
         self.vise = quoi
         self.c.itemconfig(self.choix, image=photo('choix', self.langue, self.depliee or quoi == 'choix', self.cadre))
         self.c.itemconfig(self.liste[0], image=photo('liste', self.langue, quoi if quoi in LANGUES else None))
+        self.c.itemconfig(self.lien, fill=IVOIRE if quoi == 'journal' else DISCRET)
         self.c.config(cursor='hand2' if quoi else '')
 
     def deplier(self, oui):
@@ -444,6 +480,8 @@ class Fenetre:
             self.garder_langue()
             self.icone.update_menu()
             self.ecrire()
+        elif quoi == 'journal':
+            montrer_journal()
         self.deplier(quoi == 'choix' and not self.depliee)
 
     def garder_langue(self):
@@ -492,7 +530,10 @@ class Fenetre:
     def veiller(self):
         """Starts it as soon as the app's folder is there and no other one is at work in it."""
         if time.monotonic() > self.regard:
-            self.joue, self.regard = inst.crochet.game_running(), time.monotonic() + 2
+            jeu, self.regard = inst.crochet.game_running(), time.monotonic() + 2
+            if jeu != self.joue:
+                self.entendre(f'Jeu ouvert, {jeu}' if jeu else 'Jeu fermé')
+            self.joue = jeu
         if self.occupe or self.pc and self.pc.is_alive() or time.monotonic() < self.apres:
             return
         self.apres = time.monotonic() + 2
@@ -599,6 +640,10 @@ class Fenetre:
         self.occupe, self.jeu, self.erreur, self.apres = None, jeu, erreur, 0
         if jeu and fichiers:  # else the look at the game failed: what was known stays
             self.poses, self.fichiers = poses, fichiers
+        bilan = f'Écrans posés : {self.poses} sur {N}, fichiers {self.fichiers or "?"}, {self.erreur or "rien à signaler"}'
+        if bilan != self.bilan:
+            self.bilan = bilan
+            self.entendre(bilan)
         if quoi == 'installer':
             self.garder_langue()  # taking the app out had removed it
         if quoi == 'installer' and self.poses == N:
@@ -643,6 +688,7 @@ class Fenetre:
                 place += 1
             self.c.itemconfig(item, state='normal' if dit else 'hidden')
         self.c.itemconfig(self.titre, text=tr(titre))
+        self.c.itemconfig(self.lien, text=tr('Journal'))
         self.c.itemconfig(self.detail, text=tr(detail), fill=couleur, width=p(LARGEUR - 48 - 196 * place - 16))
         self.c.coords(self.detail, p(48 if temoin else 28), p(389))
         self.c.itemconfig(self.temoin, state='normal' if temoin else 'hidden')
@@ -662,6 +708,9 @@ class Fenetre:
     def musique(self):
         """The song on the window's screen, as on the car's."""
         s = chanson(inst.ECP)
+        if s.get('radio'):  # a station: no cover, no end
+            nom, texte = radio.STATIONS[s['radio']['id']][0], s['radio']['title']
+            s = {'title': texte or nom, 'artist': nom if texte else 'Radio', 'art': '', 'playing': s['radio']['playing']}
         cle = s.get('title') and (s['title'], s['artist'], s['art'])
         c, d, p = self.c, self.d, self.d.px
         if cle != self.cle:
@@ -733,9 +782,15 @@ class Fenetre:
 
 
 def main():
+    if sys.argv[1:2] == ['--radio']:  # started by the PC part, as the next one: a process with no window
+        return radio.main()
     if sys.argv[1:2] == ['--son']:  # started by the PC part: the sound's own process, no window
         import habitacle
-        return habitacle.main(Path(sys.argv[2]), *map(int, sys.argv[3:]))
+        try:
+            return habitacle.main(Path(sys.argv[2]), *map(int, sys.argv[3:]))
+        except Exception:  # else Windows shows a box over the game, and the log knows nothing of it
+            traceback.print_exc(file=sys.stdout)
+            sys.exit(1)
     k = ctypes.WinDLL('kernel32', use_last_error=True)
     if EXE:
         suite = sys.argv[1:2] == ['--suite']  # started by the version it replaces: that one has to be gone first
@@ -755,7 +810,9 @@ def main():
         k.SetEvent(ctypes.c_void_p(sonnette))
         return
     if sys.stdout is None:  # the exe has no console
-        sys.stdout = sys.stderr = open(os.path.join(tempfile.gettempdir(), NOM + '.log'), 'w', encoding='utf-8', buffering=1)
+        sys.stdout = sys.stderr = Journal()
+    admin = ', en administrateur' if ctypes.windll.shell32.IsUserAnAdmin() else ''
+    print(f'\n=== {NOM} {VERSION}, {time.strftime("%d/%m/%Y %H:%M:%S")}, Windows {platform.version()}{admin}')
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
     f = Fenetre(sonnette, bool(EXE) and suite)
     f.root.mainloop()

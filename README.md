@@ -17,7 +17,8 @@
 Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tout se commande en jeu, en cliquant sur l'écran.
 
 - **Musique** : Spotify ou Apple Music, avec pochette, lecture, pause, piste suivante et volume.
-- **Son de la voiture** : la musique peut sortir des portières et suivre ta tête, comme si tu étais au volant. Ceux qui regardent ton partage du jeu sur Discord l'entendent aussi.
+- **Radio** : 29 stations françaises en direct, avec le titre en cours quand la station le donne.
+- **Son de la voiture** : la musique et la radio sortent des portières et suivent ta tête, comme si tu étais au volant. Ceux qui regardent ton partage du jeu sur Discord les entendent aussi. Pour l'enlever : Réglages, Son, Normal.
 - **Carte du monde ouvert** : ta position, les autres joueurs, les points d'intérêt, ton tracé GPS et un zoom.
 - **Tes potes** : choisis-les dans la liste des joueurs, leur flèche passe en jaune sur la carte et l'app s'en souvient.
 - **Deux styles** : A façon CarPlay, B façon Android Auto. Les écrans verticaux ont leur propre disposition.
@@ -26,10 +27,12 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 - **Langue** : français ou anglais, avec le drapeau en haut de la fenêtre de l'app. L'écran de la voiture suit.
 - **Mises à jour** : l'app propose les nouvelles versions publiées ici.
 
-**Nouveau** : l'anglais (4.1), et dans les réglages de l'écran, le son de la voiture et tes potes en jaune (4.0).
+**Nouveau dans la 4.2** : la radio, tes réglages gardés d'un lancement du jeu à l'autre, le son de la voiture par défaut (il marche aussi avec Wave Link) et un journal qui dit ce qui coince.
 
 <p align="center">
   <img src="images/musique.png" width="49%" alt="La page Musique">
+  <img src="images/radio.png" width="49%" alt="La page Radio, une station en direct">
+  <img src="images/stations.png" width="49%" alt="La liste des stations de radio">
   <img src="images/reglages.png" width="49%" alt="La page Réglages">
   <img src="images/potes.png" width="49%" alt="La liste des joueurs, où choisir ses potes">
   <img src="images/nuit.png" width="49%" alt="La carte en mode nuit">
@@ -37,7 +40,7 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 
 ### Installation
 
-1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.1/EVO-CarPlay.exe).
+1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.2/EVO-CarPlay.exe).
 2. Ferme le jeu, ouvre l'app et clique « Installer ».
 3. Laisse-la ouverte pendant que tu joues : elle envoie ta musique et tes clics à l'écran. Si tu fermes sa fenêtre, elle continue en icône près de l'heure.
 
@@ -47,7 +50,9 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 
 Il faut Windows 10 ou 11 et le jeu sur Steam. L'app n'est pas signée : Windows peut afficher un avertissement à la première ouverture.
 
-L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller » remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout. Si l'un des deux reste presque muet après un plantage, rouvre l'app et relance la musique. Un clip qui n'enregistre que le son du jeu peut aussi contenir ta musique. Si une mise à jour du jeu enlève l'écran, rouvre l'app, jeu fermé, et clique « Mettre à jour ».
+**Un souci ?** Clique « Journal », en bas de la fenêtre de l'app, et envoie-moi le fichier `EVO-CarPlay.log`. Il dit ce qui a coincé. Il contient les titres écoutés, pas ton nom.
+
+L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller » remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout. Si l'un des deux reste presque muet après un plantage, rouvre l'app et relance la musique. Un clip qui n'enregistre que le son du jeu contient alors aussi ta musique. Si une mise à jour du jeu enlève l'écran, rouvre l'app, jeu fermé, et clique « Mettre à jour ».
 
 <details>
 <summary>Les 21 voitures</summary>
@@ -60,7 +65,8 @@ Alfa Romeo Giulia GTAm, Alfa Romeo Junior, Alpine A110 S, Audi RS 3, Audi RS 6 A
 Your music and the game's map, live on your car's centre screen. Everything is controlled in game, by clicking the screen.
 
 - **Music**: Spotify or Apple Music, with cover, play, pause, next track and volume.
-- **Car sound**: the music can come out of the car's doors and follow your head, as heard from the driver's seat. Anyone watching you share the game on Discord hears it too.
+- **Radio**: 29 French stations, live, with the current title when the station gives it.
+- **Car sound**: the music and the radio come out of the car's doors and follow your head, as heard from the driver's seat. Anyone watching you share the game on Discord hears them too. To turn it off: Settings, Sound, Normal.
 - **Open world map**: your position, the other players, the points of interest, your GPS route and a zoom.
 - **Your friends**: pick them from the list of players, their arrow turns yellow on the map and the app remembers them.
 - **Two styles**: A looks like CarPlay, B like Android Auto. Upright screens have their own layout.
@@ -69,16 +75,18 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 - **Language**: English or French, with the flag at the top of the app's window. The car's screen follows.
 - **Updates**: the app offers the new versions published here.
 
-**New**: English (4.1), and in the screen's settings, the car sound and your friends in yellow (4.0).
+**New in 4.2**: the radio, your settings kept from one launch of the game to the next, the car sound on by default (it also works with Wave Link) and a log that says what goes wrong.
 
 <p align="center">
+  <img src="images/radio-en.png" width="49%" alt="The radio page, a station live">
+  <img src="images/stations.png" width="49%" alt="The list of radio stations">
   <img src="images/reglages-en.png" width="49%" alt="The settings page, in English">
   <img src="images/potes-en.png" width="49%" alt="The list of players, to pick your friends from">
 </p>
 
 ### Install
 
-1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.1/EVO-CarPlay.exe).
+1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.2/EVO-CarPlay.exe).
 2. Open the app: it starts in French. Click the flag at the top right and pick English.
 3. Close the game and click "Install".
 4. Keep it open while you play: it sends your music and your clicks to the screen. If you close its window, it keeps running as an icon next to the clock.
@@ -89,7 +97,9 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 
 You need Windows 10 or 11 and the game on Steam. The app is not signed, so Windows may show a warning the first time you open it.
 
-The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall" puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. If either stays almost silent after a crash, open the app again and start the music. A clip that only records the game's sound may also contain your music. If a game update removes the screen, open the app again with the game closed and click "Update".
+**Something wrong?** Click "Log" at the bottom of the app's window and send me the file `EVO-CarPlay.log`. It says what went wrong. It holds the songs played, not your name.
+
+The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall" puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. If either stays almost silent after a crash, open the app again and start the music. A clip that only records the game's sound then also contains your music. If a game update removes the screen, open the app again with the game closed and click "Update".
 
 <details>
 <summary>The 21 cars</summary>
@@ -108,5 +118,5 @@ Alfa Romeo Giulia GTAm, Alfa Romeo Junior, Alpine A110 S, Audi RS 3, Audi RS 6 A
 
 ---
 
-Projet de fan, sans lien avec Kunos Simulazioni, Apple, Google ou Spotify.<br>
-Fan project, not affiliated with Kunos Simulazioni, Apple, Google or Spotify.
+Projet de fan, sans lien avec Kunos Simulazioni, Apple, Google, Spotify ou les radios.<br>
+Fan project, not affiliated with Kunos Simulazioni, Apple, Google, Spotify or the radio stations.

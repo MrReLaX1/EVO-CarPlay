@@ -12,6 +12,7 @@ from types import SimpleNamespace
 page, work = Path(sys.argv[1]).read_bytes(), Path(sys.argv[2]).resolve()
 pkg = work / 'fake.kspkg'
 os.environ['ECP_ACE'], os.environ['ECP_JEU'] = str(work / 'ACE'), str(pkg)  # read when installation.py loads
+sys.modules['son'] = SimpleNamespace(trouver=lambda joueur: None)  # the real Spotify's window stays as it is
 import evo_carplay as evo  # noqa: E402
 from faux_paquet import build  # noqa: E402
 
@@ -80,9 +81,13 @@ clic(*drapeau)
 assert f.depliee
 clic(300, 200)  # beside it: closed, nothing chosen
 assert not f.depliee and f.langue == 'fr'
+montres = []
+evo.montrer_journal = lambda: montres.append(1)
+clic(40, 424)  # « Journal »
+assert montres == [1] and not f.depliee and f.c.itemcget(f.lien, 'text') == 'Journal'
 clic(*drapeau), clic(*english)
 assert not f.depliee and titre() == 'Installed' and detail() == 'EVO-CarPlay PC is running' and boutons() == ['Uninstall']
-assert evo.langue_gardee() == 'en'
+assert evo.langue_gardee() == 'en' and f.c.itemcget(f.lien, 'text') == 'Log'
 attendre(lambda: ecran() == 'en')
 assert rythme() <= 3
 inst.crochet.game_running = lambda: True
@@ -111,6 +116,13 @@ f.fichiers = ''
 inst.etat = lambda jeu: open(work)  # PermissionError
 f.travailler('etat')
 attendre(lambda: titre() == 'Jeu illisible')
+# the log: kept from one start to the next, cut short when it grows, the user's folder left out
+evo.JOURNAL = work / 'essai.log'
+evo.JOURNAL.write_text('\n'.join(f'ligne {i}' for i in range(60_000)), encoding='utf-8')
+j = evo.Journal()
+print(f"{Path.home()}\\x", FileNotFoundError(2, 'absent', str(Path.home() / 'y')), file=j)
+t = evo.JOURNAL.read_text(encoding='utf-8')
+assert 250_000 < len(t) < 400_000 and t.startswith('ligne ') and t.endswith("~\\x [Errno 2] absent: '~\\\\y'\n") and Path.home().name not in t, t[-200:]
 f.file.put((f.quitter,))  # as the icon's menu does
 f.root.mainloop()
 print('OK: in, the PC part at work, asked twice, out, the package as it was')

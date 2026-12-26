@@ -20,6 +20,7 @@
 #ecp .main { position: relative; flex: 1; overflow: hidden; }
 #ecp .t-map { background: linear-gradient(155deg, #63e6be 0%, #20a4c4 55%, #2156c8 100%); }
 #ecp .t-music { background: linear-gradient(155deg, #ff8a65 0%, #f2416b 55%, #b5179e 100%); }
+#ecp .t-radio { background: linear-gradient(155deg, #ffd166 0%, #f8961e 45%, #f3622c 100%); }
 #ecp .t-set { background: linear-gradient(155deg, #9aa3ad 0%, #5d6670 100%); }
 
 /* music */
@@ -50,6 +51,17 @@
 #ecp .cb.big { width: calc(var(--u) * 18); height: calc(var(--u) * 18); border-radius: calc(var(--u) * 9); background: #fff; }
 #ecp .cb.big .ic { width: 50%; height: 50%; }
 #ecp .music .cb { margin-right: calc(var(--u) * 6); }
+/* the radio: a station's name for a cover, and a badge in place of the song's progress, pale until there is sound */
+#ecp .cover { display: flex; flex: none; align-items: center; justify-content: center; text-align: center; font-weight: 700; color: #fff; overflow: hidden; }
+#ecp .cover div { width: 86%; }
+#ecp .cover.big { width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: calc(var(--u) * 3); font-size: calc(var(--u) * 9); line-height: calc(var(--u) * 10.5); }
+#ecp .cover.small { width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: calc(var(--u) * 1.8); font-size: calc(var(--u) * 2.2); line-height: calc(var(--u) * 2.6); }
+#ecp .mini .cover.small { width: calc(var(--u) * 20); height: calc(var(--u) * 20); border-radius: calc(var(--u) * 2.4); font-size: calc(var(--u) * 3.6); line-height: calc(var(--u) * 4.2); }
+#ecp .live { display: flex; align-self: flex-start; align-items: center; justify-content: center; width: calc(var(--u) * 27); height: calc(var(--u) * 7.4);
+             margin-top: calc(var(--u) * 4); border-radius: calc(var(--u) * 1.8); background: #e5383b; color: #fff; font-size: calc(var(--u) * 4); font-weight: 700; }
+#ecp .live.wait { opacity: .35; }
+#ecp .music.air .title { margin-right: calc(var(--u) * 9); }  /* beside the button above it */
+#ecp .zb.all { position: absolute; right: calc(var(--u) * 3); top: calc(var(--u) * 3); margin: 0; background: rgba(255, 255, 255, .14); }
 /* two round buttons with a level between them: the volume, the brightness */
 #ecp .stepper .zb { margin: 0; background: rgba(255, 255, 255, .14); }
 #ecp .lbar { width: calc(var(--u) * 30); height: calc(var(--u) * 1.6); margin: 0 calc(var(--u) * 3.5); border-radius: calc(var(--u) * .8);
@@ -139,6 +151,12 @@
 #ecp .mate.away { opacity: .5; }
 #ecp .mname { flex: 1; font-size: calc(var(--u) * 5); white-space: nowrap; overflow: hidden; }
 #ecp .mate.on .mname { font-weight: 700; }
+/* the stations, on the same tiles */
+#ecp .stations .mhead .sname { margin: 0 0 0 calc(var(--u) * 1); }
+#ecp .stations .mate { width: 32.2%; }
+#ecp .stations .mate.on { background: #fff; color: #111; }
+#ecp .tag { display: flex; flex: none; align-items: center; justify-content: center; width: calc(var(--u) * 7.4); height: calc(var(--u) * 7.4);
+            margin: 0 calc(var(--u) * 2.6) 0 calc(var(--u) * 2.2); border-radius: calc(var(--u) * 2); color: #fff; font-size: calc(var(--u) * 4); font-weight: 700; }
 /* over everything: black, more or less see-through, for the brightness and the night */
 #ecp .shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; transition: opacity .6s; }
 
@@ -155,11 +173,11 @@
                 background: rgba(255, 255, 255, .07); }
 #ecp .A .clock { font-size: calc(var(--u) * 6.5); font-weight: 500; }
 /* the ring of the open app is a border around the tile (no box-shadow) */
-#ecp .A .dicon { border-radius: calc(var(--u) * 4.4); margin: calc(var(--u) * 1.5) 0; border: calc(var(--u) * .7) solid transparent; }
+#ecp .A .dicon { border-radius: calc(var(--u) * 4.1); margin: calc(var(--u) * .8) 0; border: calc(var(--u) * .7) solid transparent; }
 #ecp .A .dicon.on { border-color: #fff; }
-#ecp .A .dtile { display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 16); height: calc(var(--u) * 16);
-                 border-radius: calc(var(--u) * 3.7); }
-#ecp .A .dtile .ic { width: calc(var(--u) * 8.8); height: calc(var(--u) * 8.8); }
+#ecp .A .dtile { display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 14.4); height: calc(var(--u) * 14.4);
+                 border-radius: calc(var(--u) * 3.4); }
+#ecp .A .dtile .ic { width: calc(var(--u) * 8); height: calc(var(--u) * 8); }
 #ecp .A .dhome { display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 11); height: calc(var(--u) * 11);
                  border-radius: calc(var(--u) * 5.5); background: rgba(255, 255, 255, .14); }
 #ecp .A .dhome .ic { width: calc(var(--u) * 5.7); height: calc(var(--u) * 5.7); }
@@ -191,6 +209,7 @@
 #ecp .B .media .mtext { flex: 1; margin-left: calc(var(--u) * 3); overflow: hidden; }
 #ecp .B .media .title { font-size: calc(var(--u) * 5.6); }
 #ecp .B .media .artist { font-size: calc(var(--u) * 4); }
+#ecp .B .media .live { align-self: center; }
 #ecp .B .media .prog { margin-top: calc(var(--u) * 4); }
 #ecp .B .media .ctrls { justify-content: center; }
 #ecp .B .media .cb { margin: 0 calc(var(--u) * 3); }
@@ -211,9 +230,9 @@
 #ecp[data-shape=tall] .A { flex-direction: column-reverse; }
 #ecp[data-shape=tall] .A .dock, #ecp[data-shape=tall] .A .dock .col { flex-direction: row; align-items: center; }
 #ecp[data-shape=tall] .A .dock { width: auto; height: calc(var(--u) * 24); padding: 0 calc(var(--u) * 6); }
-#ecp[data-shape=tall] .A .dicon { margin: 0 calc(var(--u) * 2); }
+#ecp[data-shape=tall] .A .dicon { margin: 0 calc(var(--u) * 1); }
 #ecp[data-shape=tall] .A .dhome { width: calc(var(--u) * 13); height: calc(var(--u) * 13); border-radius: calc(var(--u) * 6.5); }
-#ecp[data-shape=tall] .A .grid { flex-wrap: wrap; align-content: center; }
+#ecp[data-shape=tall] .A .grid { flex-wrap: wrap; align-content: center; left: 50%; right: auto; width: calc(var(--u) * 88); margin-left: calc(var(--u) * -44); }
 #ecp[data-shape=tall] .A .app { width: calc(var(--u) * 42); margin: calc(var(--u) * 4) 0; }
 #ecp[data-shape=tall] .A .aicon { width: calc(var(--u) * 30); height: calc(var(--u) * 30); border-radius: calc(var(--u) * 7); }
 #ecp[data-shape=tall] .A .aicon .ic { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
@@ -226,7 +245,10 @@
 #ecp[data-shape=tall] .mini .title { font-size: calc(var(--u) * 5.2); }
 #ecp[data-shape=tall] .mini .artist { font-size: calc(var(--u) * 4); }
 #ecp[data-shape=tall] .music { flex-direction: column; justify-content: center; left: calc(var(--u) * 8); right: calc(var(--u) * 8); }
-#ecp[data-shape=tall] .art.big { width: calc(var(--u) * 54); height: calc(var(--u) * 54); }
+#ecp[data-shape=tall] .art.big, #ecp[data-shape=tall] .cover.big { width: calc(var(--u) * 54); height: calc(var(--u) * 54); }
+#ecp[data-shape=tall] .mini .cover.small { width: calc(var(--u) * 14); height: calc(var(--u) * 14); font-size: calc(var(--u) * 2.6); line-height: calc(var(--u) * 3); }
+#ecp[data-shape=tall] .music .live { align-self: center; }
+#ecp[data-shape=tall] .music.air .title { margin-right: 0; }
 #ecp[data-shape=tall] .music .info { display: flex; flex-direction: column; align-items: center; flex: none; align-self: stretch; margin: calc(var(--u) * 7) 0 0 0; }
 #ecp[data-shape=tall] .music .prog, #ecp[data-shape=tall] .music .ctrls { align-self: stretch; }
 #ecp[data-shape=tall] .music .title { font-size: calc(var(--u) * 7); }
@@ -238,6 +260,8 @@
 #ecp[data-shape=tall] .sline { width: calc(var(--u) * 88); height: calc(var(--u) * 21); }
 #ecp[data-shape=tall] .mhead { height: calc(var(--u) * 18); }
 #ecp[data-shape=tall] .mate { width: 100%; height: calc(var(--u) * 12.5); margin-right: 0; }
+#ecp[data-shape=tall] .stations .mate { width: 49%; margin-right: 1%; }
+#ecp[data-shape=tall] .stations .mname { font-size: calc(var(--u) * 4); }
 #ecp[data-shape=tall] .slabel { width: calc(var(--u) * 32); font-size: calc(var(--u) * 5); }
 #ecp[data-shape=tall] .sprev { width: calc(var(--u) * 14); height: calc(var(--u) * 21); }
 #ecp[data-shape=tall] .settings .lbar { width: calc(var(--u) * 24); margin: 0 calc(var(--u) * 3); }

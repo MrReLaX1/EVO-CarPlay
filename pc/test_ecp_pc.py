@@ -277,6 +277,13 @@ with tempfile.TemporaryDirectory() as d:
     assert not t.habitacle and e.traiter(t, 'son voiture', 36000) is None and t.habitacle
     e.traiter(t, 'son normal', 37000)
     assert not t.habitacle
+    # 27/12: what is chosen on the screen outlives the game
+    for ligne in ('garde style b', 'garde mates %5B%22L%C3%A9a_GT%22%2C%22Nico%2067%22%5D', 'garde light 3', 'garde light 2', 'garde rien x'):
+        assert e.traiter(t, ligne, 38000) is None
+    attendu = {'style': 'b', 'mates': '["Léa_GT","Nico 67"]', 'light': '2'}
+    assert t.choix == attendu and e.Toucher(t.fichier, None).choix == attendu, t.choix
+    t.garde.write_text('["autre chose"]')
+    assert e.Toucher(t.fichier, None).choix == {}
 
 # the game's log: what it held before the start only gives the car; a line being written waits
 with tempfile.TemporaryDirectory() as d:
@@ -286,14 +293,14 @@ with tempfile.TemporaryDirectory() as d:
     cur.write_bytes(b'[t] [gameplay] [info] CameraManager ctor (0x280ce847f50)\n[t] [gameplay] [info] CameraManager dtor (0x280ce847f50)\n'
                     b'[t] [gameplay] [info] CameraManager ctor (0x280d94e5ae0)\n[t] [gameplay] [info] CameraManager init\n'
                     b'[t] [gameface] [info] [ECP>] noms\n[t] [gameface] [info] [ECP>] noms 7,Nico\n'
-                    b'[t] [gameface] [info] [ECP>] son normal\n[t] [gameface] [info] [ECP>] son voiture\n'
+                    b'[t] [gameface] [info] [ECP>] son normal\n[t] [gameface] [info] [ECP>] garde light 4\n[t] [gameface] [info] [ECP>] son voiture\n'
                     b'[t] [gameface] [info] [ECP>] car ks_a \n[t] [gameface] [info] [ECP>] clic 1 2 3 4\n'
                     b'[t] [ui] [info] Entering occluded state (isMinimized=false isForeground=false)\n'
                     b'[t] [gameface] [info] [ECP-] ......\n[t] [gameface] [info] [ECP>] car ks_x\n')
     os.utime(old, (1, 1))
     j = e.Journal(d)
     textes = lambda: [c for _, c in j.lire()]
-    assert textes() == ['car ks_x', 'son voiture', 'noms', 'noms 7,Nico'] and j.cameras == 0x280d94e5ae0, 'before'
+    assert textes() == ['car ks_x', 'son voiture', 'noms', 'noms 7,Nico', 'garde light 4'] and j.cameras == 0x280d94e5ae0, 'before'
     with open(cur, 'ab') as w:
         w.write(b'[t] [gameface] [info] [ECP>] clic 5 6 7 8\n[t] [gameface] [info] [ECP>] media tog')
     assert textes() == ['clic 5 6 7 8']
@@ -323,7 +330,7 @@ class Moteur:
     def __init__(self, commande, parent=None, **k):
         if parent and parent == Moteur.refuse:
             raise OSError('refused')
-        self.commande, self.parent, self.dit, self.fini, self.stdin, self.stdout = commande, parent, [], None, self, ['Son : essai\n']
+        self.commande, self.parent, self.dit, self.fini, self.stdin, self.stdout = commande, parent, [], None, self, ['Son : essai\n', '@bas 1\n', '@bas 0\n']
         self.tous.append(self)
 
     refuse = None
@@ -350,8 +357,9 @@ with tempfile.TemporaryDirectory() as d:
     e.subprocess, e.Enfant = SimpleNamespace(Popen=Moteur, PIPE=-1, CREATE_NO_WINDOW=0, TimeoutExpired=TimeoutError), Moteur
     e.jeu_ouvert, e.REPOS = lambda: jeu, 1.5
     jeu = 42
-    vu = {'joueur': 'Spotify'}
-    fil = threading.Thread(target=e.enceintes, args=(tenu, SimpleNamespace(cameras=5), vu, marque, arret), daemon=True)
+    vu, bas = {'joueur': 'Spotify'}, []
+    poste = SimpleNamespace(id=None, bas=False, pid=lambda: poste.id, baisser=bas.append)
+    fil = threading.Thread(target=e.enceintes, args=(tenu, SimpleNamespace(cameras=5), vu, marque, arret, poste), daemon=True)
     fil.start()
 
     def attendre(test):
@@ -365,7 +373,7 @@ with tempfile.TemporaryDirectory() as d:
         attendre(lambda: len(Moteur.tous) == n and Moteur.tous[-1].dit)
         m = Moteur.tous[-1]
         assert m.commande[1].endswith('habitacle.py') and m.parent == parent and m.fini is None
-        assert m.dit == [{'joueur': joueur, 'jeu': int(tenu.habitacle and jeu), 'cameras': 5}], m.dit
+        assert m.dit == [{'joueur': joueur, 'jeu': int(tenu.habitacle and jeu), 'cameras': 5, 'pid': None, 'bas': False}], m.dit
         return m
     time.sleep(.5)
     assert not Moteur.tous
@@ -374,6 +382,11 @@ with tempfile.TemporaryDirectory() as d:
     vu['joueur'] = None
     attendre(lambda: len(m1.dit) == 2)
     assert m1.dit[1]['joueur'] is None and m1.fini is None
+    poste.id = 777  # a station instead, asked to go down once the car is ready for it
+    attendre(lambda: len(m1.dit) == 3)
+    assert m1.dit[2] == {'joueur': 'Radio', 'jeu': 42, 'cameras': 5, 'pid': 777, 'bas': False} and True in bas and bas[-1] is False
+    poste.id = None
+    attendre(lambda: len(m1.dit) == 4)
     tenu.habitacle = False
     attendre(lambda: m1.fini == 0)
     marque.write_text('Spotify')  # left low by a run cut short
@@ -407,8 +420,14 @@ with tempfile.TemporaryDirectory() as d:
 class Lent:
     source_app_user_model_id, ordres, lus, titre, fils = 'Spotify.exe', [], 0, 'T', set()
 
+    statut = 4
+
     def get_playback_info(self):
-        return SimpleNamespace(playback_status=4)
+        return SimpleNamespace(playback_status=self.statut)
+
+    async def try_pause_async(self):
+        self.ordres.append('pause')
+        self.statut = 5
 
     def get_timeline_properties(self):
         return SimpleNamespace(position=dt.timedelta(seconds=3), end_time=dt.timedelta(seconds=200), last_updated_time=None)
@@ -453,6 +472,10 @@ class Reduit:
 
 
 lent, reduit = Lent(), Reduit()
+MUETTE = 'import json, sys\nfor l in sys.stdin:\n    if json.loads(l)["url"]: print("joue", flush=True)'  # the radio's process, without a sound
+vraie = e.Radio
+e.Radio = lambda commande, fichier, dire: vraie([sys.executable, '-c', MUETTE], fichier, dire)
+sys.modules['radio'].titre = lambda url: ''
 sys.modules['son'] = SimpleNamespace(trouver=lambda joueur: (reduit.lire, reduit.regler) if joueur == 'Spotify' else None)
 sys.modules['winrt.windows.media.control'] = SimpleNamespace(
     GlobalSystemMediaTransportControlsSessionManager=SimpleNamespace(request_async=gestion),
@@ -515,10 +538,29 @@ with tempfile.TemporaryDirectory() as d:
     n = len(lent.ordres)
     attendre(lambda v: len(lent.ordres) > n)
     assert time.time() - t0 < 4, time.time() - t0
+    # the radio: a station stops the player, the player a station
+    def dire_ecran(ligne):
+        with open(logs / 'log-1.txt', 'ab') as w:
+            w.write(f'[t] [ECP>] {ligne}\n'.encode())
+
+    assert 'choix' not in attendre(lambda v: True)
+    dire_ecran('garde night on')
+    choix = attendre(lambda v: v.get('choix'))['choix']
+    assert json.loads((d / f'choix-{choix}.txt').read_text(encoding='utf-8')) == {'night': 'on'} == json.loads((d / 'choix.json').read_text(encoding='utf-8'))
+    v = attendre(lambda v: 'radio' not in v and v['playing'])
+    assert ['rtl', 'RTL', '#d90429'] in json.loads((d / f'radios-{v["stations"]}.txt').read_text(encoding='utf-8'))
+    dire_ecran('radio rtl')
+    v = attendre(lambda v: v.get('radio', {}).get('live') and not v['playing'])
+    assert v['radio']['id'] == 'rtl' and lent.ordres[-1] == 'pause' and v['title'] == 'U'
+    dire_ecran('radio next')
+    attendre(lambda v: v['radio']['id'] == 'rtl2' and v['radio']['live'])
+    assert lent.ordres[-1] == 'pause' and lent.ordres.count('pause') == 1
+    lent.statut = 4  # Spotify started again, on the PC or on its page
+    attendre(lambda v: 'radio' not in v and v['playing'])
     reduit.fils.discard(threading.get_ident())
     assert reduit.fils and not reduit.fils & lent.fils  # COM starts in the volume's thread: never the player's, which it froze (3.0)
     arret.set()
     fil.join(5)
-    assert not fil.is_alive() and [p.name for p in d.iterdir()] == ['calibrage.json']
+    assert not fil.is_alive() and [p.name for p in d.iterdir()] == ['calibrage.json', 'choix.json', 'radio.json']
 
 print('OK')

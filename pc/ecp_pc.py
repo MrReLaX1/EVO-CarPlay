@@ -15,7 +15,7 @@ through the log too, and the HUD the other cars of the open world and their play
 itself (the names go in noms-<n>.txt, a new file each time they change).
 
 « Son : Voiture », on the screen, hands the player's sound to habitacle.py, a process of its own (enceintes), started as the game's child
-for whoever watches the game on Discord to hear it.
+for whoever watches the game on Discord to hear it. The radio is radio.py's: a station stops the player, and the player a station.
 
 Runs in its own console (Lancer EVO-CarPlay PC.bat) or inside EVO-CarPlay.exe (installateur\\evo_carplay.py), which
 calls tourner() in a thread and takes the messages through dire. One of the two at a time: two would play each tap twice.
@@ -44,12 +44,14 @@ from PIL import Image
 
 from ecrans import ECRANS
 from enfant import Enfant
+from radio import Radio
 from regard import regard
 
 DOSSIER = Path.home() / 'Saved Games' / 'ACE' / 'mods' / 'uiresources' / 'ecp'
 JOURNAUX = Path.home() / 'Saved Games' / 'ACE' / 'Logs'
 TRANCHE = 50  # ms between two m-*.json: a click reaches the screen in about 0.1 s
 GARDE = 50  # m-*.json left for the screen: 2.5 s
+CHOIX = 'style', 'zoom', 'light', 'night', 'sound', 'mates'  # the screen's settings, as ecp.js names them
 LANGUE = 'fr'  # of the car's screen: EVO-CarPlay.exe puts 'en' here
 REPOS = 5  # s before the sound's process, when it stops by itself, is started again
 UTC = datetime.timezone.utc
@@ -57,7 +59,7 @@ UTC = datetime.timezone.utc
 SOURCES = {'spotify': 'Spotify', 'applemusic': 'Apple Music'}
 # the four points of each screen ecrans.py gives the place of, in fractions of its area
 CIBLES = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.85), (0.1, 0.85)]
-ORDRES = {'toggle': 'try_toggle_play_pause_async', 'next': 'try_skip_next_async', 'prev': 'try_skip_previous_async'}
+ORDRES = {'toggle': 'try_toggle_play_pause_async', 'pause': 'try_pause_async', 'next': 'try_skip_next_async', 'prev': 'try_skip_previous_async'}
 VOLUME = {'vol+': 0.1, 'vol-': -0.1}  # Spotify's slider goes by tenths
 
 
@@ -94,7 +96,7 @@ def ecrire(dossier, nom, texte):
 
 def nettoyer(dossier, n, arts=()):
     """Removes the m-*.json more than GARDE fifths of a second old, the covers and the lists of names not in arts."""
-    for f in [*dossier.glob('m-*.json'), *dossier.glob('art-*.txt'), *dossier.glob('noms-*.txt')]:
+    for f in [*dossier.glob('m-*.json'), *dossier.glob('art-*.txt'), *dossier.glob('noms-*.txt'), *dossier.glob('radios-*.txt'), *dossier.glob('choix-*.txt')]:
         if f.name.startswith('m-'):
             vieux = not f.stem[2:].isdigit() or int(f.stem[2:]) < n - GARDE
         else:
@@ -276,6 +278,11 @@ class Toucher:
             self.decalages = {k: v for k, v in json.loads(fichier.read_text(encoding='utf-8')).items() if len(v) == 2}
         except (OSError, ValueError):
             self.decalages = {}
+        self.garde = fichier.with_name('choix.json')
+        try:
+            self.choix = {k: v for k, v in json.loads(self.garde.read_text(encoding='utf-8')).items() if k in CHOIX and isinstance(v, str)}
+        except (OSError, ValueError, AttributeError):
+            self.choix = {}
 
     def clic(self, x, y, forme, ms):
         """A click at (x, y), in fractions of a view forme times as wide as high."""
@@ -337,6 +344,14 @@ def traiter(toucher, ligne, ms):
                 dire(f'Clic perdu ({e!r})')
     elif mot == 'media' and (reste in ORDRES or reste in VOLUME):
         return reste
+    elif mot == 'radio':
+        return f'radio {reste}'
+    elif mot == 'garde':  # a setting picked on the screen: its own memory goes with the game, this one is there at the next run
+        nom, _, valeur = reste.partition(' ')
+        if nom in CHOIX:
+            toucher.choix[nom] = unquote(valeur)
+            with contextlib.suppress(OSError):
+                ecrire(toucher.garde.parent, toucher.garde.name, json.dumps(toucher.choix, ensure_ascii=False))
     elif mot == 'autos':  # 'number,x,y,heading …': handed to the screen as it is
         toucher.autos = (ms, reste)
     elif mot == 'son':
@@ -370,7 +385,8 @@ class Journal:
         self.cameras = 0
 
     def lire(self):
-        """New lines, oldest first. What the log held before this app started only gives the car, its « Son » and the players' names."""
+        """New lines, oldest first. What the log held before this app started only gives the car, its « Son », the players' names and what
+        was chosen on the screen."""
         avant, self.debut = self.debut, False
         if time.monotonic() - self.vu > 2:  # each run of the game starts a new log
             self.vu = time.monotonic()
@@ -402,7 +418,7 @@ class Journal:
             elif b'CameraManager ctor (0x' in l:
                 self.cameras = int(l.split(b'ctor (')[1].split(b')')[0], 16)
         if avant:
-            out = [c for m in ('car ', 'son ') for c in [c for c in out if c[1].startswith(m)][-1:]] + [c for c in out if c[1].startswith('noms')]
+            out = [c for m in ('car ', 'son ') for c in [c for c in out if c[1].startswith(m)][-1:]] + [c for c in out if c[1].startswith(('noms', 'garde '))]
         return out
 
 
@@ -510,13 +526,13 @@ def accorder(vu, ordres, arret):
             dire(f'Volume : {x!r}')
 
 
-def enceintes(toucher, journal, vu, marque, arret):
+def enceintes(toucher, journal, vu, marque, arret, poste):
     """The sound's side: habitacle.py at work while « Son : Voiture » is on and the game runs, and for as long as marque stands: a player
     left low by a run cut short, to be put right."""
     moteur, env = [sys.executable, str(Path(__file__).with_name('habitacle.py')), str(marque)], dict(os.environ)
     if getattr(sys, 'frozen', False):  # EVO-CarPlay.exe again (evo_carplay.main)
         moteur[1], env['PYINSTALLER_RESET_ENVIRONMENT'] = '--son', '1'
-    p, pour, refus, dit, debut, apres = None, 0, 0, '', 0, 0  # pour: the game p was started for; refus: one it can't live in
+    p, pour, refus, dit, debut, apres, sourd = None, 0, 0, '', 0, 0, False  # pour: the game p was started for; refus: one it can't live in
 
     def lancer(jeu):
         """In the game when it runs, its sound going out with the game's. Else, or if the game won't have it, on its own and with its own
@@ -531,7 +547,11 @@ def enceintes(toucher, journal, vu, marque, arret):
 
     def relayer(sortie):
         for ligne in sortie:
-            dire(ligne.strip())
+            if ligne.startswith('@bas'):  # the car plays the radio instead, or no longer
+                poste.baisser(ligne.strip() == '@bas 1')
+            else:
+                dire(ligne.strip())
+        poste.baisser(False)
 
     def fermer():
         with contextlib.suppress(OSError):
@@ -541,6 +561,7 @@ def enceintes(toucher, journal, vu, marque, arret):
     while not arret.wait(0.2):
         jeu, reste = toucher.habitacle and jeu_ouvert(), marque.exists()
         if p and p.poll() is not None:  # it stopped by itself: not started again at once, nor in that game if it hardly lived there
+            dire(f'Son : programme arrêté tout seul, code {p.poll()}')
             refus, apres = pour if time.monotonic() - debut < REPOS else refus, time.monotonic() + REPOS
             p = None
         if p and not reste and not (jeu and jeu == pour):
@@ -549,7 +570,14 @@ def enceintes(toucher, journal, vu, marque, arret):
         if (jeu or reste) and not p and time.monotonic() > apres:
             p, pour, debut, dit = lancer(jeu), jeu, time.monotonic(), ''
             threading.Thread(target=relayer, args=(p.stdout,), daemon=True).start()
-        ordre = json.dumps({'joueur': vu['joueur'] if jeu and jeu == pour else None, 'jeu': int(jeu), 'cameras': journal.cameras})
+            dire(f'Son : programme lancé {"avec le jeu" if isinstance(p, Enfant) else "à part"}, jeu {int(jeu)}, lecteur {vu["joueur"]}')
+        radio = poste.pid()
+        joueur = 'Radio' if radio else vu['joueur']
+        if jeu and sourd != (not joueur and not poste.id):
+            sourd = not sourd
+            if sourd:
+                dire('Son : ni Spotify ni Apple Music en vue')
+        ordre = json.dumps({'joueur': joueur if jeu and jeu == pour else None, 'jeu': int(jeu), 'cameras': journal.cameras, 'pid': radio, 'bas': poste.bas})
         if p and ordre != dit:
             with contextlib.suppress(OSError):
                 p.stdin.write(ordre + '\n')
@@ -569,35 +597,56 @@ def suivre(dossier, journaux, arret):
     lecteur = threading.Thread(target=lambda: asyncio.run(ecouter(dossier, vu, ordres, arret)), daemon=True)
     lecteur.start()
     threading.Thread(target=accorder, args=(vu, niveaux, arret), daemon=True).start()
-    son = threading.Thread(target=enceintes, args=(toucher, journal, vu, dossier / 'son.txt', arret), daemon=True)
+    poste = Radio([sys.executable, *(['--radio'] if getattr(sys, 'frozen', False) else [str(Path(__file__).with_name('radio.py'))])], dossier / 'radio.json', dire)
+    son = threading.Thread(target=enceintes, args=(toucher, journal, vu, dossier / 'son.txt', arret, poste), daemon=True)
     son.start()
-    noms, listes = {}, []
+    stations, pause = hashlib.sha1(poste.liste.encode()).hexdigest()[:8], False  # pause: the player was asked for one, and still plays
+    with contextlib.suppress(OSError):
+        ecrire(dossier, f'radios-{stations}.txt', poste.liste)
+    noms, listes, choix, gardes = {}, [], {}, []
     while lecteur.is_alive() and not arret.is_set():
         ms = int(time.time() * 1000)
         n = ms // TRANCHE
         lent = not jeu_ouvert()  # nobody at the screen: twice a second is enough
         for t, ligne in journal.lire():
             o = traiter(toucher, ligne, t or ms)
-            if o:
+            if o and o.startswith('radio '):
+                if poste.ordre(o[6:]) and vu['etat'].get('playing'):
+                    pause = True
+                    ordres.put('pause')
+            elif o:
                 (niveaux if o in VOLUME else ordres).put(o)
+        joue = vu['etat'].get('playing')
+        pause = pause and joue
+        if poste.id and (lent or joue and not pause):  # the player was started again, or the game is closed
+            threading.Thread(target=poste.arreter, daemon=True).start()
         try:
             e = {**vu['etat'], **toucher.etat(ms)}
             if vu['etat'] and vu['vol'] is not None:
                 e['vol'] = vu['vol']
             if LANGUE != 'fr':
                 e['lang'] = LANGUE
+            e['stations'], radio = stations, poste.etat()
+            if radio:
+                e['radio'] = radio
             if toucher.noms != noms:  # the one before may still be on its way to the screen
                 noms, listes = dict(toucher.noms), (listes + [str(n)])[-2:]
                 ecrire(dossier, f'noms-{n}.txt', json.dumps(noms, ensure_ascii=False))
             if listes:
                 e['noms'] = listes[-1]
+            if toucher.choix != choix:
+                choix, gardes = dict(toucher.choix), (gardes + [str(n)])[-2:]
+                ecrire(dossier, f'choix-{n}.txt', json.dumps(choix, ensure_ascii=False))
+            if gardes:
+                e['choix'] = gardes[-1]
             ecrire(dossier, f'm-{n}.json', json.dumps(e, ensure_ascii=False))
             if lent or n % 5 == 0:
-                nettoyer(dossier, n, vu['arts'] + listes)
+                nettoyer(dossier, n, vu['arts'] + listes + gardes + [stations])
         except OSError as x:
             dire(f'Écriture impossible : {x}')
         time.sleep(0.5 if lent else max(0.01, (n + 1) * TRANCHE / 1000 + 0.005 - time.time()))
     arret.set()
+    poste.arreter()
     lecteur.join(2)
     son.join(4)  # the player's sound is put back first
 
