@@ -28,14 +28,13 @@
   // an upright screen (the Lamborghinis, the AMG GT 63) gets its own layout: ecp.css's [data-shape=tall] rules
   var TALL = R[2] / R[3] < 1.2;
   var U = TALL ? Math.min(R[2] / 100, R[3] / 160) : Math.min(R[2] / 220, R[3] / 80);
-  // where the PC app asks for the four set-up clicks, in fractions of the box (the same list is in ecp_pc.py)
-  var TARGETS = [[0.1, 0.15], [0.9, 0.15], [0.9, 0.85], [0.1, 0.85]];
   var PPU = 2.6;   // open world map: screen px per chart unit (a metre) at zoom 0, about 650 m across the map page
   var TILE = 512;  // chart units in one level-0 tile of the game's open world map (a 1024 px picture); level n: 512·2^n
   // zoom steps, each one twice as close (ecp-hud.js sends the other cars as far as ZMIN shows); level-0 tiles hold
   // 2 px per metre, so +2 (10.4 px) is blurry: asked for all the same
   var ZMIN = -2, ZMAX = 2;
-  var ACC = '#8ab4f8';
+  var ACC = '#8ab4f8', ROUTE = '#ff3b30';
+  var LIGHTS = 5;  // steps of brightness
 
   // the screen's own choice of style, kept between drives
   var keep = function (k, v) {
@@ -45,10 +44,11 @@
     } catch (e) {}
     return null;
   };
-  var S = { style: window.ECP_STYLE || (keep('style') === 'b' ? 'b' : 'a'), app: window.ECP_APP || 'home', calib: null,
-            mode: '', track: '', song: null, art: '', cot: null, poi: [], poiKey: '', route: '', autos: '', cars: {},
-            zoom: Math.max(ZMIN, Math.min(ZMAX, Math.round(+keep('zoom') || 0))) };
-  var maps = [];
+  var S = { style: window.ECP_STYLE || (keep('style') === 'b' ? 'b' : 'a'), app: window.ECP_APP || 'home', calib: false,
+            mode: '', track: '', song: null, art: '', cot: null, poi: [], poiKey: '', route: '', way: [], at: 0, autos: '', cars: {},
+            zoom: Math.max(ZMIN, Math.min(ZMAX, Math.round(+keep('zoom') || 0))),
+            light: Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS))), night: keep('night') || 'auto' };
+  var maps = [], runs = [];
   var log = function () { console.log.apply(console, ['[ECP]'].concat([].slice.call(arguments))); };
   // to the PC app, through the game's log as it grows: the game writes it 4 KB at a time and cuts lines
   // near 2000 characters, so filler lines push the order out at once
@@ -106,7 +106,9 @@
     next: '<path d="M36 11 V37"/><path d="M10 11 L31 24 L10 37 Z" fill="currentColor"/>',
     target: '<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6" fill="currentColor"/>',
     plus: '<path d="M24 11 V37 M11 24 H37"/>',
-    minus: '<path d="M11 24 H37"/>'
+    minus: '<path d="M11 24 H37"/>',
+    quiet: '<path d="M9 19 H16 L25 11 V37 L16 29 H9 Z" fill="currentColor"/><path d="M32 19 Q35 24 32 29"/>',
+    loud: '<path d="M5 19 H12 L21 11 V37 L12 29 H5 Z" fill="currentColor"/><path d="M28 19 Q31 24 28 29 M34 14 Q40 24 34 34"/>'
   };
   // colours written out: no currentColor inside the game's SVG
   var ic = function (n, c) {
@@ -119,18 +121,25 @@
   };
   var playing = function () { return !!(S.song && S.song.playing); };
   var art = function (size) { return '<div class="art ' + size + '">' + ic('music', 'rgba(255,255,255,.85)') + '</div>'; };
-  var words = function () {
-    return '<div class="title"><span>' + esc(S.song ? S.song.title : 'Rien en lecture') + '</span></div><div class="artist"><span>' + esc(S.song && S.song.artist) + '</span></div>';
-  };
+  var line = function (cls, s) { return '<div class="' + cls + '"><div class="run"><div>' + esc(s) + '</div></div></div>'; };
+  var words = function () { return line('title', S.song ? S.song.title : 'Rien en lecture') + line('artist', S.song && S.song.artist); };
   var prog = function () {
     return '<div class="prog"><div class="pbar"><div class="pfill"></div></div><div class="ptimes row"><div class="tnow"></div><div class="sp"></div><div class="tend"></div></div></div>';
   };
-  var ctrls = function () {
+  // two round buttons with a level between them
+  var stepper = function (less, more, level, icons) {
+    return '<div class="stepper row"><div class="zb" ' + less + '>' + ic(icons[0]) + '</div><div class="lbar"><div class="lfill" style="width:' + level + '%"></div></div><div class="zb" ' +
+      more + '>' + ic(icons[1]) + '</div></div>';
+  };
+  var volume = function () {
+    return S.song && S.song.vol != null ? '<div class="sp"></div>' + stepper('data-cmd="vol-"', 'data-cmd="vol+"', S.song.vol, ['quiet', 'loud']) : '';
+  };
+  var ctrls = function (more) {
     var dark = S.style === 'a' ? '#111' : '#0b1a33';
     return '<div class="ctrls row"><div class="cb" data-cmd="prev">' + ic('prev') + '</div><div class="cb big" data-cmd="toggle">' +
-      ic(playing() ? 'pause' : 'play', dark) + '</div><div class="cb" data-cmd="next">' + ic('next') + '</div></div>';
+      ic(playing() ? 'pause' : 'play', dark) + '</div><div class="cb" data-cmd="next">' + ic('next') + '</div>' + (more || '') + '</div>';
   };
-  var music = function () { return '<div class="music row">' + art('big') + '<div class="info">' + words() + prog() + ctrls() + '</div></div>'; };
+  var music = function () { return '<div class="music row">' + art('big') + '<div class="info">' + words() + prog() + ctrls(volume()) + '</div></div>'; };
   var mini = function () {
     return '<div class="mini col">' + art('small') + '<div class="mtext">' + words() + '</div><div class="cb" data-cmd="toggle">' + ic(playing() ? 'pause' : 'play') + '</div></div>';
   };
@@ -165,13 +174,18 @@
         box(70, 22, 12, 26, 'linear-gradient(135deg,#ffb26b,#5b3cc4)');
   };
   var settings = function () {
-    var choice = function (data, on, look, name) {
-      return '<div class="schoice col' + (on ? ' on' : '') + '" ' + data + '>' + look + '<div class="sname">' + name + '</div></div>';
-    };
-    return '<div class="settings row"><div class="sgroup col"><div class="slabel">Style</div><div class="row">' + ['a', 'b'].map(function (s) {
-      return choice('data-style="' + s + '"', S.style === s, '<div class="sprev">' + preview(s) + '</div>', s.toUpperCase());
-    }).join('') + '</div></div><div class="sgroup col"><div class="slabel">Toucher</div>' +
-      choice('data-cmd="calib"', S.calib != null, '<div class="sprev sq">' + ic('target') + '</div>', 'Régler') + '</div></div>';
+    var row = function (name, what) { return '<div class="sline row"><div class="slabel">' + name + '</div>' + what + '</div>'; };
+    var pill = function (data, on, name) { return '<div class="pill row' + (on ? ' on' : '') + '" ' + data + '>' + name + '</div>'; };
+    return '<div class="settings col">' + row('Style', ['a', 'b'].map(function (s) {
+      return '<div class="schoice row' + (S.style === s ? ' on' : '') + '" data-style="' + s + '"><div class="sprev">' + preview(s) + '</div><div class="sname">' + s.toUpperCase() + '</div></div>';
+    }).join('')) + row('Luminosité', stepper('data-light="-1"', 'data-light="1"', S.light / LIGHTS * 100, ['minus', 'plus'])) +
+      row('Mode nuit', [['auto', 'Auto'], ['on', 'Oui'], ['off', 'Non']].map(function (n) { return pill('data-night="' + n[0] + '"', S.night === n[0], n[1]); }).join('')) +
+      row('Toucher', pill('data-cmd="calib"', false, 'Régler')) + '</div>';
+  };
+  // how much of the screen's light is held back: its brightness, and at night (the car's lights on, in Auto) half of what is left
+  var shade = function () {
+    var night = S.night === 'on' || S.night === 'auto' && document.body.classList.contains('lights-on');
+    return (1 - Math.max(0.2, (S.light + 1) / (LIGHTS + 1) * (night ? 0.5 : 1))).toFixed(2);
   };
 
   function renderA() {
@@ -193,10 +207,10 @@
     return '<div class="B fill col"><div class="main">' + main + '</div>' + nav + '</div>';
   }
   function render() {
-    var t = TARGETS[S.calib];
-    // during the set-up only the target shows: a click on anything else would count as a corner
-    root.innerHTML = t ? '<div class="target" style="left:' + t[0] * 100 + '%;top:' + t[1] * 100 + '%">' + ic('target', '#ff375f') + '</div>'
-      : S.style === 'a' ? renderA() : renderB();
+    // during the set-up only the target shows, in the middle
+    root.innerHTML = S.calib ? '<div class="target">' + ic('target', '#ff375f') + '</div>'
+      : (S.style === 'a' ? renderA() : renderB()) + '<div class="shade" style="opacity:' + shade() + '"></div>';
+    runs = qa('.run').map(function (el) { return { el: el, w: 0, t: 0 }; });
     maps = qa('.mapv').map(function (el) {
       return { el: el, chart: el.querySelector('.chart'), sq: el.querySelector('.tsq'), arrow: el.querySelector('.arrow'), key: '', img: '', dots: [] };
     });
@@ -217,6 +231,7 @@
     var c = car(), t = '';
     if (c && c.time_of_day_hours != null) t = c.time_of_day_hours + ':' + String(c.time_of_day_minutes || 0).padStart(2, '0');
     qa('.clock').forEach(function (e) { if (e.textContent !== t) e.textContent = t; });
+    qa('.shade').forEach(function (e) { e.style.opacity = shade(); });  // night falls by itself
   }
   function mmss(s) {
     s = Math.max(0, Math.round(s || 0));
@@ -229,14 +244,22 @@
     qa('.pfill').forEach(function (e) { e.style.width = (dur ? Math.min(100, pos / dur * 100) : 0) + '%'; });
     qa('.tnow').forEach(function (e) { e.textContent = dur ? mmss(pos) : ''; });
     qa('.tend').forEach(function (e) { e.textContent = dur ? '-' + mmss(dur - pos) : ''; });
+    qa('.music .lfill').forEach(function (e) { e.style.width = (s && s.vol || 0) + '%'; });
   }
 
-  // a title or an artist wider than its place is cut to end with "…"; each call takes off more until it fits
-  function cut() {
-    qa('.title span,.artist span').forEach(function (e) {
-      var t = Array.from(e.textContent), w = e.offsetWidth, room = e.parentNode.parentNode.clientWidth;
-      if (!room || w <= room || t.length < 3) return;
-      e.textContent = t.slice(0, Math.min(t.length - 2, Math.floor(t.length * room / w) - 1)).join('').replace(/[\s,(]+$/, '') + '…';
+  // a title or an artist wider than its place runs from right to left, followed by itself, resting at its beginning each time
+  var REST = 2500, PACE = 16 * U / 1000, GAP = 14 * U;  // ms, px per ms, px
+  function slide() {
+    var now = Date.now();
+    runs.forEach(function (r) {
+      if (!r.w) {  // a text's width is only known some frames after it is written: until then its beginning shows
+        var w = r.el.firstChild.offsetWidth, room = r.el.parentNode.parentNode.clientWidth;
+        if (!w || !room) return;
+        r.w = w > room ? w + GAP : -1;
+        r.t = now;
+        if (w > room) r.el.innerHTML += '<div style="margin-left:' + GAP + 'px">' + r.el.firstChild.innerHTML + '</div>';
+      }
+      if (r.w > 0) r.el.style.transform = 'translate(' + -Math.max(0, (now - r.t) % (REST + r.w / PACE) - REST) * PACE + 'px,0px)';
     });
   }
 
@@ -258,7 +281,7 @@
     m.arrow.style.display = ok ? 'block' : 'none';
     if (!ok) return;
     // zoomed out, the game's coarser tiles (level n covers 2^n times the ground): always about 1300 px each
-    var P = PPU * Math.pow(2, S.zoom), lv = Math.max(0, -S.zoom), T = TILE * Math.pow(2, lv);
+    var P = PPU * Math.pow(2, S.zoom), lv = Math.max(0, -S.zoom), T = TILE * Math.pow(2, lv), wide = 2.6 * U;  // the route's width
     var ax = w / 2, ay = h * 0.62;
     var reach = Math.sqrt(ax * ax + ay * ay) / P + 1; // chart units to the farthest corner of the map
     var x0 = Math.floor((x - reach) / T), x1 = Math.floor((x + reach) / T);
@@ -276,18 +299,33 @@
                   '<div class="tile" style="' + at + "background-image:url('" + CHART + 'roads_' + lv + '_' + tx + '_' + ty + ".texture')\"></div>";
         }
       }
-      m.chart.innerHTML = html + '<div class="marks"></div><div class="marks"></div><div class="marks"></div>';
+      m.chart.innerHTML = html + '<div class="marks"></div><div class="lane" style="height:' + wide + 'px;background:' + ROUTE + '"></div>' +
+        '<div class="marks"></div><div class="marks"></div>';
       m.cl = m.chart.lastChild;  // cars, over the points of interest, over the route
       m.pl = m.cl.previousSibling;
-      m.rl = m.pl.previousSibling;
+      m.lane = m.pl.previousSibling;
+      m.rl = m.lane.previousSibling;
       m.cars = [];
       m.pk = m.rk = null;
     }
     var sx = (x1 - x0 + 1) * T, sy = (y1 - y0 + 1) * T;
-    if (m.rk !== S.route) {  // the route on these tiles, as wide at every zoom
+    // the route on these tiles, as wide at every zoom, from the car on: the pieces it has not reached are one drawing, made again
+    // at each new one, and a straight lane goes from the car to the end of the piece it is on
+    var way = S.way, p = ahead(x, y), on = p ? S.at : -1, lane = m.lane.style;
+    if (m.rk !== S.route || m.on !== on) {
       m.rk = S.route;
+      m.on = on;
       m.rl.innerHTML = S.route && '<svg viewBox="' + [m.ox, m.oy, sx, sy].join(' ') + '" style="position:absolute;left:0;top:0;width:' + sx * P +
-        'px;height:' + sy * P + 'px" fill="none" stroke="#0a84ff" stroke-width="' + 2.6 * U / P + '" stroke-linecap="round" stroke-linejoin="round"><path d="' + S.route + '"/></svg>';
+        'px;height:' + sy * P + 'px" fill="none" stroke="' + ROUTE + '" stroke-width="' + wide / P + '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        (p ? 'M ' + way.slice(S.at + 1).map(function (k, i) { return i ? k[2] : k[0] + ' ' + k[1]; }).join(' ') : S.route) + '"/></svg>';
+    }
+    lane.display = p ? 'block' : 'none';
+    if (p) {
+      var to = way[S.at + 1], lx = to[0] - p[0], ly = to[1] - p[1];
+      lane.left = (p[0] - m.ox) * P + 'px';
+      lane.top = (p[1] - m.oy) * P - wide / 2 + 'px';
+      lane.width = Math.sqrt(lx * lx + ly * ly) * P + 'px';
+      lane.transform = 'rotate(' + Math.atan2(ly, lx) * 180 / Math.PI + 'deg)';
     }
     if (m.pk !== S.poiKey) {  // the points of interest on these tiles
       m.pk = S.poiKey;
@@ -398,7 +436,43 @@
     d = d ? d[1] : '';
     if (d === S.route) return;
     S.route = d;
+    S.way = /[^MLC\d\s.,e+-]/.test(d) ? [] : pieces(d);  // drawn another way one day: shown whole
+    S.at = 0;
     log('route', nav && nav.state, d.length + ' chars', d.slice(0, 60));
+  }
+  // the route's points, [x, y, how the drawing goes on to there]; the game's pieces are about 6 m long, a longer curve is
+  // made of straight ones of 8 m
+  function pieces(d) {
+    var out = [];
+    d.replace(/([MLC])([^MLC]*)/g, function (s, c, n) {
+      n = (n.match(/-?[\d.]+(e[+-]?\d+)?/g) || []).map(Number);
+      for (var k = c === 'C' ? 6 : 2, i = 0; i + k <= n.length; i += k) {
+        var q = n.slice(i, i + k), a = out[out.length - 1] || q, x = q[k - 2], y = q[k - 1];
+        var cut = c === 'C' ? Math.ceil(Math.sqrt((x - a[0]) * (x - a[0]) + (y - a[1]) * (y - a[1])) / 8) : 1;
+        for (var j = 1; j < cut; j++) {
+          var t = j / cut, u = 1 - t, at = function (z) { return u * u * u * a[z] + 3 * u * u * t * q[z] + 3 * u * t * t * q[2 + z] + t * t * t * q[4 + z]; };
+          out.push([at(0), at(1), 'L ' + at(0) + ' ' + at(1)]);
+        }
+        out.push([x, y, cut > 1 ? 'L ' + x + ' ' + y : c + ' ' + q.join(' ')]);
+      }
+    });
+    return out;
+  }
+  // where the car is on the route, S.at the piece it is on; nothing when it is 60 m or more from it. The game draws the route
+  // again from the car every 2 s or so: this takes off what is left behind in between
+  function ahead(x, y) {
+    var w = S.way, best = null, far = 0;
+    for (var i = S.at; i + 1 < w.length && far < 400; i++) {
+      var a = w[i], dx = w[i + 1][0] - a[0], dy = w[i + 1][1] - a[1], l = dx * dx + dy * dy;
+      var f = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0;
+      var px = a[0] + f * dx, py = a[1] + f * dy, d = Math.sqrt((px - x) * (px - x) + (py - y) * (py - y));
+      if (!best || d < best[2]) best = [px, py, d, i];
+      else if (best[2] < 20 && d > best[2] + 20) break;  // a road that comes back near here later on is not where the car is
+      far += Math.sqrt(l);
+    }
+    if (!best || best[2] > 60) return null;
+    S.at = best[3];
+    return best;
   }
   var busy = false, poiAt = 0;
   setInterval(function () {
@@ -430,14 +504,14 @@
   // screen seen in perspective, which moves a little with the camera, is never exact)
   function tap(u, v) {
     var b = root.getBoundingClientRect(), x = b.left + u * b.width, y = b.top + v * b.height, hit = null, best = 9 * U;
-    qa('[data-go],[data-style],[data-cmd],[data-zoom]').forEach(function (e) {
+    qa('[data-go],[data-style],[data-cmd],[data-zoom],[data-light],[data-night]').forEach(function (e) {
       var r = e.getBoundingClientRect();
       var dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), d = Math.sqrt(dx * dx + dy * dy);
       if (d <= best) { best = d; hit = e; }
     });
     var go = hit && hit.getAttribute('data-go'), style = hit && hit.getAttribute('data-style'), cmd = hit && hit.getAttribute('data-cmd');
-    var zoom = hit && hit.getAttribute('data-zoom');
-    log('tap', u.toFixed(3), v.toFixed(3), go || style || cmd || (zoom ? 'zoom ' + zoom : '-'));
+    var zoom = hit && hit.getAttribute('data-zoom'), light = hit && hit.getAttribute('data-light'), night = hit && hit.getAttribute('data-night');
+    log('tap', u.toFixed(3), v.toFixed(3), go || style || cmd || (zoom ? 'zoom ' + zoom : light ? 'light ' + light : night ? 'night ' + night : '-'));
     if (go) S.app = go;
     if (style) {
       S.style = style;
@@ -448,7 +522,15 @@
       S.zoom = Math.max(ZMIN, Math.min(ZMAX, S.zoom + +zoom));
       keep('zoom', S.zoom);
     }
-    if (go || style) render();
+    if (light) {
+      S.light = Math.max(1, Math.min(LIGHTS, S.light + +light));
+      keep('light', S.light);
+    }
+    if (night) {
+      S.night = night;
+      keep('night', night);
+    }
+    if (go || style || light || night) render();
     var ring = document.createElement('div');
     ring.className = 'ring';
     ring.style.left = u * 100 + '%';
@@ -462,8 +544,8 @@
     render();
   }
   function setSong(v) {
-    var key = function (s) { return s ? [s.title, s.artist, s.album, s.playing, s.dur, s.art].join('|') : ''; };
-    var changed = key(v) !== key(S.song), id = (v && v.art) || '';
+    var key = function (s) { return s ? [s.title, s.artist, s.album, s.playing, s.dur, s.art, s.vol != null].join('|') : ''; };
+    var changed = key(v) !== key(S.song), louder = (v && v.vol) !== (S.song && S.song.vol), id = (v && v.art) || '';
     S.song = v;
     if (id !== artId) {
       artId = id;
@@ -475,6 +557,7 @@
       });
     }
     if (changed) render();
+    else if (louder) paintSong();
   }
   // the other cars, 'number,x,y,heading …' as the HUD saw them, once a second: each one goes on at the speed it had
   // between its last two places, and the gap between where it is drawn and its new place closes in 0.6 s (no jumps)
@@ -511,7 +594,7 @@
         if (++miss === MISS) {  // 2 s without a file: a late one now and then is no absence
           log('no PC app');
           setSong(null);
-          setCalib(null);
+          setCalib(false);
           setAutos('');
         }
         if (miss >= MISS) idle = 2000 / SLOT - 1;
@@ -526,17 +609,16 @@
           tap(k[1], k[2]);
         }
       });
-      setCalib(v.calib == null ? null : v.calib);
+      setCalib(!!v.calib);
       setSong(v.title ? v : null);
       setAutos(v.autos);
     });
   }, SLOT / 2);
 
   // ------------------------------------------------------------ start
-  var frames = 0;
   (function frame() {
     paintMaps();
-    if (++frames % 4 === 0) cut();  // a text's new width is only known some frames after it changed
+    slide();
     requestAnimationFrame(frame);
   })();
   setInterval(function () { paintClock(); paintSong(); }, 1000);

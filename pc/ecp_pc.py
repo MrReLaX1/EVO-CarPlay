@@ -6,12 +6,12 @@ it is being rewritten once crashed it. The cover goes once into art-<id>.txt (a 
 2.5 s.
 
 Clicks: the game gives the mouse to its HUD only, never to a car's screen. ecp-hud.js, in the HUD, writes each
-click into the game's log, which this app reads as it grows. Four clicks on the targets the screen shows tell where
-the screen is on the monitor (calibrage.json in the same folder, one entry per car); after that a click on it is a
-tap the screen reads in m-<n>.json. On a slope the game's camera leans in the car: that is taken out of every click
-(camera, redresser). The click that brings the game's window back to the front is no tap. The screen sends its own
-orders (play, next...) through the log too, and the HUD the other cars of the open world, which the screen can't read
-itself.
+click into the game's log, which this app reads as it grows. Where the screen is on the monitor is worked out at each
+click from its place in the car (ecrans.py), the seat, the angle of view and the car's lean (camera, placer); a click on
+it is a tap the screen reads in m-<n>.json. Were it still a little off, one click on the target the screen shows (Réglages,
+Régler) moves it: calibrage.json in the same folder, one shift per car. The click that brings the game's window back to
+the front is no tap. The screen sends its own orders (play, next, volume...) through the log too, and the HUD the other
+cars of the open world, which the screen can't read itself.
 
 Runs in its own console (Lancer EVO-CarPlay PC.bat) or inside EVO-CarPlay.exe (installateur\\evo_carplay.py), which
 calls tourner() in a thread and takes the messages through dire. One of the two at a time: two would play each tap twice.
@@ -19,6 +19,7 @@ usage: py -3.14 ecp_pc.py [folder] [log folder]   (Ctrl+C or closing the window 
 """
 import asyncio
 import base64
+import contextlib
 import datetime
 import hashlib
 import io
@@ -35,6 +36,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from ecrans import ECRANS
+
 DOSSIER = Path.home() / 'Saved Games' / 'ACE' / 'mods' / 'uiresources' / 'ecp'
 JOURNAUX = Path.home() / 'Saved Games' / 'ACE' / 'Logs'
 TRANCHE = 50  # ms between two m-*.json: a click reaches the screen in about 0.1 s
@@ -42,9 +45,12 @@ GARDE = 50  # m-*.json left for the screen: 2.5 s
 UTC = datetime.timezone.utc
 # Spotify (Spotify.exe, or SpotifyAB.SpotifyMusic_… from the Store) and Apple Music (AppleInc.AppleMusicWin_…!App)
 SOURCES = {'spotify': 'Spotify', 'applemusic': 'Apple Music'}
-# where the screen shows its four set-up targets, in fractions of its area (the same list is in ecp.js)
+# the four points of each screen ecrans.py gives the place of, in fractions of its area
 CIBLES = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.85), (0.1, 0.85)]
 ORDRES = {'toggle': 'try_toggle_play_pause_async', 'next': 'try_skip_next_async', 'prev': 'try_skip_previous_async'}
+VOLUME = {'vol+': 0.1, 'vol-': -0.1}
+# the program each player's sound comes out of, in Windows' mixer
+SONS = {'Spotify': ('spotify.exe',), 'Apple Music': ('amplibraryagent.exe', 'applemusic.exe')}
 
 
 def dire(texte):
@@ -155,31 +161,46 @@ def projeter(h, x, y):
     return (h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w
 
 
-def convexe(q):
-    """True when the four points turn the way the targets do (clockwise on a screen, y going down) with every
-    corner between 60° and 120°, as a screen seen in perspective: anything else comes from clicks beside the targets."""
-    def tour(a, b, c):
-        u, v, w, z = b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]
-        return u * z - v * w > 0.866 * math.hypot(u, v) * math.hypot(w, z)
-    return all(tour(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) for i in range(4))
+# rotations as quaternions (w, x, y, z)
+def mul(a, b):
+    (w, x, y, z), (s, i, j, k) = a, b
+    return w * s - x * i - y * j - z * k, w * i + x * s + y * k - z * j, w * j - x * k + y * s + z * i, w * k + x * j - y * i + z * s
 
 
-def redresser(x, y, forme, tangage, roulis, champ, verrou):
-    """Where a click at (x, y), in fractions of a view forme times as wide as high, would fall with the car on flat ground.
-    The game turns the cockpit's camera back towards the horizon by verrou (its setting « Verrouillage horizon », 0 to 1)
-    times the car's lean, so on a slope the car's screen moves on the monitor: up to 90 px on 21/12. The camera turns on
-    the spot, so the lean alone undoes it. Roll then pitch: on average 1 px off the game's own way up to 6°, 3 px up to 12°."""
-    t, r, g = verrou * tangage, verrou * roulis, 2 * math.tan(champ / 2)
-    a, b = (x - 0.5) * forme * g, (0.5 - y) * g  # right and up, one unit ahead of the eye
-    a, b = a * math.cos(r) - b * math.sin(r), a * math.sin(r) + b * math.cos(r)
-    d = math.cos(t) + b * math.sin(t)
-    a, b = a / d, (b * math.cos(t) - math.sin(t)) / d
-    return 0.5 + a / forme / g, 0.5 - b / g
+def autour(axe, angle):
+    s = math.sin(angle / 2)
+    return math.cos(angle / 2), *(s * (i == axe) for i in range(3))
+
+
+def inverse(q):
+    return q[0], -q[1], -q[2], -q[3]
+
+
+def tourner_point(q, p):
+    return mul(mul(q, (0, *p)), inverse(q))[1:]
+
+
+def placer(points, forme, tangage, roulis, champ, verrou, oeil, angles):
+    """Where these points of the car fall on a view forme times as wide as high, in fractions of it: the cockpit's camera as the
+    game's code sets it (0.10.2). « Verrouillage horizon » turns it back by that fraction of the way to the level, the seat's own
+    angle included. Checked on the player's own set-ups, 6 on 5 cars: 0.3 px off on average, 9 at most, at 2560×1440."""
+    caisse = mul(autour(0, -tangage), autour(2, roulis))
+    vue = mul(caisse, mul(autour(1, angles[1]), autour(0, angles[0])))
+    x, _, z = tourner_point(vue, (1, 0, 0))
+    w, *axe = mul(inverse(vue), autour(1, math.atan2(-z, x)))  # what is left to turn to be level
+    a = verrou * math.atan2(math.hypot(*axe), w) if w >= 0 else -verrou * math.atan2(math.hypot(*axe), -w)
+    n = math.hypot(*axe) or 1
+    vers = mul(inverse(mul(vue, (math.cos(a), *(math.sin(a) * c / n for c in axe)))), caisse)
+    f, out = 0.5 / math.tan(champ / 2), []
+    for p in points:
+        x, y, z = tourner_point(vers, [a - b for a, b in zip(p, oeil)])
+        out.append((0.5 - f * x / z / forme, 0.5 + f * y / z))
+    return out
 
 
 def champs(b):
-    """The fields of a protobuf message, {number: value}: the game's settings files are such messages."""
-    lu, i = {}, 0
+    """The fields of a protobuf message, [(number, value)]: the game's settings files are such messages."""
+    lu, i = [], 0
 
     def entier():
         nonlocal i
@@ -200,89 +221,86 @@ def champs(b):
             i, v = i + 4, struct.unpack_from('<f', b, i)[0]
         else:
             raise ValueError(f'champ {cle}')
-        lu[cle >> 3] = v
+        lu.append((cle >> 3, v))
     return lu
 
 
-def camera(ace, page='Local\\acevo_pmf_physics'):
-    """What redresser needs to know: the car's pitch (nose up) and roll (right side down) in the memory page the game keeps
-    for outside apps, the cockpit's vertical angle of view, all in radians, and « Verrouillage horizon ».
-    ace: the game's folder in Saved Games, with its settings."""
-    with mmap.mmap(-1, 800, page, mmap.ACCESS_READ) as m:
+def camera(ace, voiture, page='Local\\acevo_pmf_physics'):
+    """What placer needs after forme, angles in radians: the car's pitch (nose up) and roll (right side down), in the memory page
+    the game keeps for outside apps; the cockpit's vertical angle of view, « Verrouillage horizon », the driver's eye and the
+    angles it looks at (up, round), in the game's settings. ace: its folder in Saved Games."""
+    # the game's own values, for what the player never changed (no file then) or what can't be read
+    tangage, roulis, champ, verrou, oeil, angles = 0.0, 0.0, 55.0, 0.4, ECRANS[voiture][4], (ECRANS[voiture][5], 180.0)
+    illisible = contextlib.suppress(OSError, ValueError, LookupError, TypeError, struct.error)
+    with illisible, mmap.mmap(-1, 800, page, mmap.ACCESS_READ) as m:
         tangage, roulis = struct.unpack_from('<2f', m, 212)
-    verrou = champs((ace / 'camerasettings.camerasettings').read_bytes()).get(12, 0.0)
-    angles = champs(champs((ace / 'CarCameras.carcamerausersettings').read_bytes())[1])[1]  # the cockpit's first
-    return tangage, roulis, math.radians(struct.unpack_from('<f', angles)[0]), verrou
+    with illisible:
+        verrou = dict(champs((ace / 'camerasettings.camerasettings').read_bytes())).get(12, 0.0)
+    with illisible:
+        for n, v in champs(dict(champs((ace / 'CarCameras.carcamerausersettings').read_bytes()))[1]):
+            if n == 1:
+                champ = struct.unpack_from('<f', v)[0]  # one angle per camera, the cockpit's first
+            elif dict(champs(v))[1] == voiture.encode():  # a car whose seat was moved: places then angles, the cockpit's first
+                siege = champs(dict(champs(v))[2])
+                places, vises = ([b for k, b in siege if k == n] for n in (1, 2))
+                oeil, angles = ([dict(champs(b)).get(i, 0.0) for i in (1, 2, 3)] for b in (places[0], vises[0]))
+    return tangage, roulis, math.radians(champ), verrou, oeil, [math.radians(a) for a in angles[:2]]
 
 
 class Toucher:
-    """Where the car's screen is on the monitor, set up with four clicks on its targets, and the taps on it;
-    also the other cars the HUD last saw. camera(): what the lean of the game's camera depends on."""
+    """The taps on the car's screen, and the other cars the HUD last saw. camera(car): what placer needs to know."""
 
-    def __init__(self, fichier, camera=lambda: (0.0, 0.0, 1.0, 0.0)):
-        self.fichier, self.voiture, self.reglage, self.taps, self.dernier = fichier, '', None, [], -1000
-        self.camera = camera
+    def __init__(self, fichier, camera):
+        self.fichier, self.camera, self.voiture, self.reglage, self.taps, self.dernier = fichier, camera, '', False, [], -1000
         self.autos = (-10000, '')
-        try:
-            self.coins = json.loads(fichier.read_text(encoding='utf-8'))
+        try:  # [x, y] per car, in fractions of the view's height; four corners = the set-up of before, by hand: no use any more
+            self.decalages = {k: v for k, v in json.loads(fichier.read_text(encoding='utf-8')).items() if len(v) == 2}
         except (OSError, ValueError):
-            self.coins = {}
+            self.decalages = {}
 
-    def regler(self):
-        self.reglage = []
-        dire('Toucher : clique les 4 cibles de l’écran, dans l’ordre.')
-
-    def clic(self, x, y, ms):
-        """A click at (x, y), in fractions of the HUD's width and height, the camera's lean taken out."""
-        if ms - self.dernier < 150:  # a quick double click is one touch
+    def clic(self, x, y, forme, ms):
+        """A click at (x, y), in fractions of a view forme times as wide as high."""
+        if ms - self.dernier < 150 or self.voiture not in ECRANS:  # a quick double click is one touch
             return
         self.dernier = ms
-        if self.reglage is None:
-            q = self.coins.get(self.voiture)
-            h = q and convexe(q) and homographie(q, CIBLES)  # one saved before the shape check counts as none
-            if not h:
-                self.regler()  # not set up for this car yet: the screen shows its first target
-                return
-            u, v = projeter(h, x, y)
-            # a little past an edge is pulled onto it: buttons line the edges, and the head moves a bit under braking
-            if -0.1 <= u <= 1.1 and -0.1 <= v <= 1.1:
-                self.taps.append([ms, round(min(max(u, 0.0), 1.0), 4), round(min(max(v, 0.0), 1.0), 4)])
+        vue = self.camera(self.voiture)
+        dire('Clic : tangage {:.1f}°, roulis {:.1f}°, champ {:.0f}°, verrouillage {:.2f}'.format(*map(math.degrees, vue[:3]), vue[3]))
+        coins = placer(ECRANS[self.voiture][:4], forme, *vue)
+        if self.reglage:
+            cx, cy = projeter(homographie(CIBLES, coins), 0.5, 0.5)
+            d = [(x - cx) * forme, y - cy]
+            if math.hypot(*d) < 0.1:  # else a click on something else: the target stays
+                self.decalages[self.voiture], self.reglage = d, False
+                ecrire(self.fichier.parent, self.fichier.name, json.dumps(self.decalages))
+                dire(f'Toucher réglé ({self.voiture}) : {d[0]:.3f} {d[1]:.3f}')
             return
-        if self.reglage and abs(x - self.reglage[-1][0]) < 0.02 and abs(y - self.reglage[-1][1]) < 0.02:
-            return  # the same target again before it moved on
-        self.reglage.append([round(x, 5), round(y, 5)])
-        if len(self.reglage) < 4:
-            return
-        q, self.reglage = self.reglage, None
-        if not (convexe(q) and homographie(q, CIBLES)):
-            dire('Ces 4 clics ne font pas un écran : on recommence.')
-            self.regler()
-            return
-        self.coins[self.voiture] = q
-        ecrire(self.fichier.parent, self.fichier.name, json.dumps(self.coins, indent=1))
-        dire(f'Toucher réglé ({self.voiture or "voiture inconnue"}).')
+        dx, dy = self.decalages.get(self.voiture, (0, 0))
+        u, v = projeter(homographie(coins, CIBLES), x - dx / forme, y - dy)
+        # a little past an edge is pulled onto it: buttons line the edges, and the head moves a bit under braking
+        if -0.1 <= u <= 1.1 and -0.1 <= v <= 1.1:
+            self.taps.append([ms, round(min(max(u, 0.0), 1.0), 4), round(min(max(v, 0.0), 1.0), 4)])
 
     def etat(self, ms):
-        """For m-<n>.json: the taps of the last second, during the set-up the target to show, and the other cars
+        """For m-<n>.json: the taps of the last second, whether the screen shows its target, and the other cars
         while the HUD keeps sending them (once a second)."""
         self.taps = [t for t in self.taps if ms - t[0] < 1000]
         e = {'taps': self.taps} if self.taps else {}
-        if self.reglage is not None:
-            e['calib'] = len(self.reglage)
+        if self.reglage:
+            e['calib'] = True
         if ms - self.autos[0] < 2500:
             e['autos'] = self.autos[1]
         return e
 
 
 def traiter(toucher, ligne, ms):
-    """One '[ECP>]' line of the game's log; gives back an order for the player (a key of ORDRES) or None."""
+    """One '[ECP>]' line of the game's log; gives back an order for the player (a key of ORDRES or VOLUME) or None."""
     mot, _, reste = ligne.partition(' ')
     reste = reste.strip()
     if mot == 'car' and reste != toucher.voiture:
-        toucher.voiture = reste
+        toucher.voiture, toucher.reglage = reste, False
         dire(f'Écran : {reste}')
     elif mot == 'calib':
-        toucher.regler()
+        toucher.reglage = True
     elif mot == 'retour':  # the click that brings the game back, a few ms later, is no tap
         toucher.dernier = ms
     elif mot == 'clic':
@@ -291,16 +309,12 @@ def traiter(toucher, ligne, ms):
         except ValueError:
             return None
         if w > 0 and h > 0:
-            x, y = x / w, y / h
             # shortcut: the lean is read when the click gets here, 0.1 s after it; keep the last ones if clicks miss on bumps
             try:
-                vue = toucher.camera()
-                x, y = redresser(x, y, w / h, *vue)
-                dire('Clic : tangage {:.1f}°, roulis {:.1f}°, champ {:.0f}°, verrouillage {:.2f}'.format(*map(math.degrees, vue[:3]), vue[3]))
-            except (OSError, ValueError, LookupError, ArithmeticError, struct.error) as e:
-                dire(f'Clic : caméra illisible ({e!r})')
-            toucher.clic(x, y, ms)
-    elif mot == 'media' and reste in ORDRES:
+                toucher.clic(x / w, y / h, w / h, ms)
+            except (OSError, ArithmeticError, TypeError) as e:  # a view the screen is not in
+                dire(f'Clic perdu ({e!r})')
+    elif mot == 'media' and (reste in ORDRES or reste in VOLUME):
         return reste
     elif mot == 'autos':  # 'number,x,y,heading …': handed to the screen as it is
         toucher.autos = (ms, reste)
@@ -357,9 +371,15 @@ class Journal:
         return [c for c in out if c[1].startswith('car ')][-1:] if avant else out
 
 
+def sons(joueur):
+    """That player's volume in Windows' mixer (ISimpleAudioVolume), one per sound it has open; none before it has played."""
+    from pycaw.pycaw import AudioUtilities  # here: it starts COM in the thread that imports it
+    return [s.SimpleAudioVolume for s in AudioUtilities.GetAllSessions() if s.Process and s.Process.name().lower() in SONS[joueur]]
+
+
 async def ecouter(dossier, vu, ordres, arret):
     """The player's side: what it plays goes into vu ('etat' for the screen, 'arts' the covers in use), the screen's orders
-    (keys of ORDRES) come through the queue ordres. It has its own thread: a player can take a second to answer, over and
+    (keys of ORDRES and VOLUME) come through the queue ordres. It has its own thread: a player can take a second to answer, over and
     over just after a track change, and the clicks must not wait for it (21/12: four of them came 0.3 to 1 s late)."""
     # winrt is in the user's Python 3.14 (user site): never run this with -I
     from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Gestion
@@ -370,10 +390,10 @@ async def ecouter(dossier, vu, ordres, arret):
         return s.get_playback_info().playback_status == Statut.PLAYING
 
     gestion = await Gestion.request_async()
-    morceau, art, e, s, o, vif = None, '', {}, None, None, 0
+    morceau, art, e, s, o, vif, volumes, revoir = None, '', {}, None, None, 0, [], (None, 0)
     while not arret.is_set():
         try:
-            if o and s:
+            if s and o in ORDRES:
                 await getattr(s, ORDRES[o])()
             e = {}
             courante = gestion.get_current_session()
@@ -401,6 +421,17 @@ async def ecouter(dossier, vu, ordres, arret):
                          art, int(time.time() * 1000))
         except OSError:  # session closed between two reads
             pass
+        if e and jeu_ouvert():
+            try:
+                if revoir[0] != source(s) or time.monotonic() > revoir[1]:  # 30 ms to find it, nothing to read it again
+                    volumes, revoir = sons(source(s)), (source(s), time.monotonic() + 3)
+                for v in volumes:
+                    if o in VOLUME:
+                        v.SetMasterVolume(round(min(max(v.GetMasterVolume() + VOLUME[o], 0), 1), 2), None)
+                    e['vol'] = round(v.GetMasterVolume() * 100)
+            except Exception as x:  # COMError is no OSError: no sound card, or the player just closed
+                volumes, revoir = [], (source(s), time.monotonic() + 3)
+                dire(f'Volume : {x!r}')
         vu['etat'] = e
         try:  # an order wakes it at once; the player then takes a moment: looked at every 50 ms for 0.6 s
             o = ordres.get(timeout=0.5 if not jeu_ouvert() else 0.05 if time.monotonic() < vif else 0.2)
@@ -411,7 +442,7 @@ async def ecouter(dossier, vu, ordres, arret):
 
 def suivre(dossier, journaux, arret):
     """The screen's side, every 50 ms: the clicks of the game's log, and what the player's side last said."""
-    journal, toucher = Journal(journaux), Toucher(dossier / 'calibrage.json', lambda: camera(journaux.parent))
+    journal, toucher = Journal(journaux), Toucher(dossier / 'calibrage.json', lambda v: camera(journaux.parent, v))
     vu, ordres = {'etat': {}, 'arts': []}, queue.SimpleQueue()
     lecteur = threading.Thread(target=lambda: asyncio.run(ecouter(dossier, vu, ordres, arret)), daemon=True)
     lecteur.start()

@@ -1,13 +1,16 @@
 """EVO-CarPlay.exe: puts the app on the game's car screens or takes it out (outils\\installation.py), and runs the PC part
-(pc\\ecp_pc.py) from the moment it opens; closing the window leaves it at work behind an icon by the clock.
+(pc\\ecp_pc.py) from the moment it opens; closing the window leaves it at work behind an icon by the clock. When GitHub has
+a newer version (outils\\maj.py), its main button gets that one first, which then starts by itself and goes on.
 The window is a dash: one shift light per game page the app is hooked to, over a screen that shows the song.
 fabriquer.py builds the exe. ECP_JEU and ECP_ACE stand in for the game's package and Saved Games\\ACE (tests)."""
 import base64
+import contextlib
 import ctypes
 import io
 import json
 import os
 import queue
+import subprocess
 import sys
 import tempfile
 import threading
@@ -26,8 +29,11 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageTk
 
 import ecp_pc  # noqa: E402
 import installation as inst  # noqa: E402
+import maj  # noqa: E402
 
 NOM = 'EVO-CarPlay'
+VERSION = '3.0'  # its tag on GitHub: only a higher one is offered
+EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
 # the dash, in units of 1/96 inch
 LARGEUR, HAUTEUR = 760, 436
@@ -223,7 +229,8 @@ class Bouton(tk.Label):
 
 
 class Fenetre:
-    def __init__(self, sonnette):
+    def __init__(self, sonnette, suite=False):
+        """suite: just updated, it goes on with the game's files."""
         self.root = r = tk.Tk()
         r.withdraw()
         r.title(NOM)
@@ -237,6 +244,7 @@ class Fenetre:
         self.jeu, self.occupe, self.erreur, self.poses, self.fichiers = None, None, '', 0, ''
         self.pc, self.arret, self.apres, self.ailleurs, self.prevenu = None, threading.Event(), 0, False, False
         self.cle, self.retrait, self.demande, self.joue, self.regard = None, None, 0, False, 0
+        self.nouvelle, self.relance = None, False
 
         police = lambda nom, taille: tkinter.font.Font(family=nom, size=-p(taille))
         self.polices = {'titre': police('Segoe UI Semibold', 29), 'artiste': police('Segoe UI', 19)}
@@ -281,6 +289,10 @@ class Fenetre:
         r.attributes('-alpha', 1)
         self.fondre(d.tableau(d.accueil()), .6)
         self.balayer(list(range(0, N + 1)) + list(range(N, -1, -1)))
+        if suite:
+            self.travailler('installer')
+        if EXE:
+            threading.Thread(target=self.chercher, daemon=True).start()
         self.boucle()
 
     # what other threads have to say goes through self.file: Tk belongs to this one
@@ -337,10 +349,27 @@ class Fenetre:
         if self.pc:
             self.pc.join(5)
 
+    # new versions
+
+    def chercher(self):
+        """shortcut: looked for once, at the start; again now and then if apps left open for days miss new versions too long."""
+        try:
+            self.file.put((self.annoncer, maj.nouvelle(VERSION, EXE)))
+        except (OSError, ValueError, LookupError) as e:  # no network, or a private repository
+            print('Mise à jour :', e)
+
+    def annoncer(self, nouvelle):
+        self.nouvelle = nouvelle
+        self.ecrire()
+
+    def relancer(self):
+        self.occupe, self.relance = None, True
+        self.quitter()  # main() starts the new one
+
     # in and out of the game
 
     def installer(self):
-        self.travailler('installer')
+        self.travailler('telecharger' if self.nouvelle else 'installer')
 
     def desinstaller(self):
         """Asked twice, a double click counting once: it also forgets where each car's screen is."""
@@ -356,7 +385,7 @@ class Fenetre:
             self.travailler('desinstaller')
 
     def travailler(self, quoi):
-        """'installer', 'desinstaller', or 'etat': only a look at where things stand."""
+        """'installer', 'desinstaller', 'telecharger' the new version, or 'etat': only a look at where things stand."""
         if self.occupe:  # that look, half a second at most
             self.root.after(50, self.travailler, quoi)
             return
@@ -368,6 +397,14 @@ class Fenetre:
         rates, erreur, posees, fichiers = [], '', [], ''
         try:
             jeu = inst.trouver_jeu()
+            if quoi == 'telecharger':
+                try:
+                    maj.remplacer(EXE, self.nouvelle[1])
+                except OSError as e:
+                    print('Mise à jour :', e)
+                    raise RuntimeError('Téléchargement impossible, réessaie plus tard.') from e
+                self.file.put((self.relancer,))
+                return
             if quoi != 'etat':
                 if quoi == 'desinstaller':
                     self.arreter_pc()
@@ -406,7 +443,7 @@ class Fenetre:
         """The two lines of text and the buttons, from what is known."""
         n, detail, couleur, temoin = self.poses, '', GRIS, False
         if self.occupe and (self.occupe != 'etat' or not self.jeu):
-            titre = {'etat': 'Recherche du jeu', 'installer': 'Installation', 'desinstaller': 'Désinstallation'}[self.occupe]
+            titre = {'etat': 'Recherche du jeu', 'installer': 'Installation', 'desinstaller': 'Désinstallation', 'telecharger': 'Téléchargement'}[self.occupe]
             boutons = []
         elif not self.jeu:
             titre, detail, boutons = 'Jeu introuvable', 'Assetto Corsa EVO n’est pas dans tes jeux Steam.', []
@@ -414,14 +451,14 @@ class Fenetre:
             titre, boutons = 'Jeu illisible', []
         elif not n and self.fichiers == 'absents':
             titre, detail, boutons = 'Pas installé', f'{N - 1} voitures', [('Installer', 'clair')]
-        elif n == N and self.fichiers == 'à jour':
+        elif n == N and self.fichiers == 'à jour' and not self.nouvelle:
             titre, boutons = 'Installé', [None, ('Désinstaller', 'sombre')]
             vivant = self.pc and self.pc.is_alive()
             detail = 'EVO-CarPlay PC en marche' if vivant else 'EVO-CarPlay PC déjà ouvert dans une autre fenêtre' if self.ailleurs else 'EVO-CarPlay PC arrêté'
             temoin = vivant
         else:
             titre, boutons = 'À mettre à jour', [('Mettre à jour', 'clair'), ('Désinstaller', 'sombre')]
-            detail = f'{N - n} écran{"s" * (N - n > 1)} à reposer' if n < N else 'Nouvelle version prête'
+            detail = f'{N - n} écran{"s" * (N - n > 1)} à reposer' if n < N else f'Version {self.nouvelle[0]} disponible' if self.nouvelle else 'Nouvelle version prête'
         if self.erreur:
             detail, couleur, temoin = self.erreur, AMBRE, False
         if self.retrait:
@@ -525,8 +562,18 @@ class Fenetre:
 
 
 def main():
-    # one at a time per Saved Games\ACE: the second one wakes the first
     k = ctypes.WinDLL('kernel32', use_last_error=True)
+    if EXE:
+        suite = sys.argv[1:2] == ['--suite']  # started by the version it replaces: that one has to be gone first
+        ancien = suite and k.OpenProcess(0x100000, False, int(sys.argv[2]))
+        if ancien:
+            k.WaitForSingleObject(ancien, 15000)
+        for _ in range(20 if suite else 1):  # it is removed as soon as Windows lets it go
+            with contextlib.suppress(OSError):
+                EXE.with_suffix('.vieux').unlink(missing_ok=True)
+                break
+            time.sleep(.1)
+    # one at a time per Saved Games\ACE: the second one wakes the first
     k.CreateEventW.restype = ctypes.c_void_p
     sonnette = k.CreateEventW(None, False, False, f'{NOM} {inst.ACE}'.replace('\\', '/'))
     if ctypes.get_last_error() == 183:
@@ -536,10 +583,12 @@ def main():
     if sys.stdout is None:  # the exe has no console
         sys.stdout = sys.stderr = open(os.path.join(tempfile.gettempdir(), NOM + '.log'), 'w', encoding='utf-8', buffering=1)
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    f = Fenetre(sonnette)
+    f = Fenetre(sonnette, bool(EXE) and suite)
     f.root.mainloop()
     f.arreter_pc()
     f.icone.stop()
+    if f.relance:  # the variable: the new exe unpacks itself, else it would use this one's files
+        subprocess.Popen([EXE, '--suite', str(os.getpid())], env={**os.environ, 'PYINSTALLER_RESET_ENVIRONMENT': '1'})
 
 
 if __name__ == '__main__':

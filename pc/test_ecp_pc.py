@@ -94,118 +94,105 @@ h, g = e.homographie(q, e.CIBLES), e.homographie(e.CIBLES, q)
 assert all(close(e.projeter(h, *p), c) for p, c in zip(q, e.CIBLES))
 for uv in [(0.5, 0.5), (0, 0), (1, 1), (0.3, 0.9)]:
     assert close(e.projeter(h, *e.projeter(g, *uv)), uv)
-assert e.convexe(q) and not e.convexe(q[::-1]) and not e.convexe([q[0], q[2], q[1], q[3]])
-assert not e.convexe([q[0], q[0], q[2], q[3]])
-SLIVER = [[0.66563, 0.76111], [0.76719, 0.77986], [0.77695, 0.7875], [0.65195, 0.76319]]  # 20/12, clicks beside the targets
-assert not e.convexe(SLIVER)
-assert not e.convexe([[0.65664, 0.74097], [0.78164, 0.74236], [0.67539, 0.81944], [0.64883, 0.79792]])  # 20/12, 2nd try
 assert e.homographie([(0, 0), (1, 1), (2, 2), (3, 3)], e.CIBLES) is None  # four points on a line
 
-# touch on a slope: the camera leans in the car. 21/12, the Temerario's four targets clicked at 2560×1440 after a start on
-# a slope (pitch -7.8°, roll 2.8°, worked out from the clicks), then on the flat: 88 px apart, the same place once straightened
-PENTE, PLAT = [(1858, 1165), (2018, 1165), (2147, 1421), (1965, 1431)], [(1854, 1088), (2015, 1081), (2145, 1331), (1954, 1334)]
+# where the screen is, worked out from the car, the seat and the lean, against the player's own clicks on its four corners
+# (22 and 26/12, 2560×1440, angle of view 67°): (car, pitch, roll, seat if moved), and what was clicked, by hand
+P911, RS6 = 'ks_porsche_992_gt3_rs', 'ks_audi_rs_6_avant'
+SIEGE = [0.34, 1.044, -0.267], [-0.955, 180.0]
+VUS = [(P911, -1.4, -2.9, SIEGE, [(1687, 1050), (2013, 1049), (2028, 1154), (1700, 1159)]),
+       (P911, 2.7, 2.5, SIEGE, [(1675, 1035), (1992, 1034), (1998, 1153), (1674, 1142)]),
+       (RS6, 0.1, -0.1, (e.ECRANS[RS6][4], (e.ECRANS[RS6][5], 180.0)), [(1757, 1106), (2100, 1127), (2134, 1266), (1778, 1244)])]
 
 
-def droit(points, tangage, roulis, verrou=0.4):
-    vue = math.radians(tangage), math.radians(roulis), math.radians(67), verrou
-    return [(x * 2560, y * 1440) for x, y in (e.redresser(x / 2560, y / 1440, 16 / 9, *vue) for x, y in points)]
+def vue(tangage, roulis, siege, champ=67, verrou=0.4):
+    return *map(math.radians, (tangage, roulis, champ)), verrou, siege[0], [math.radians(a) for a in siege[1]]
 
 
-assert min(math.dist(a, b) for a, b in zip(PENTE, PLAT)) > 75
-assert max(math.dist(a, b) for a, b in zip(droit(PENTE, -7.76, 2.76), droit(PLAT, -0.32, -0.5))) < 15
-for k in (droit(PENTE, 0, 0), droit(PENTE, -7.76, 2.76, 0)):  # on the flat, or without « Verrouillage horizon »: nothing to do
-    assert all(close(a, b, 1e-6) for a, b in zip(k, PENTE))
+def coins(voiture, *v, **k):
+    return [(x * 2560, y * 1440) for x, y in e.placer(e.ECRANS[voiture][:4], 16 / 9, *vue(*v, **k))]
+
+
+for voiture, tangage, roulis, siege, clics in VUS:
+    c = coins(voiture, tangage, roulis, siege)
+    assert max(math.dist(a, b) for a, b in zip(c, clics)) < 10, (voiture, c)
+assert math.dist(coins(P911, -1.4, -2.9, SIEGE)[0], coins(P911, 2.7, 2.5, SIEGE)[0]) > 20  # the lean does move the screen
+a, b = coins(P911, 9, 4, SIEGE, verrou=0), coins(P911, 0, 0, SIEGE, verrou=0)  # not without « Verrouillage horizon »
+assert all(close(x, y, 1e-6) for x, y in zip(a, b))
 
 # what the game says of its camera: the page it shares with outside apps, and two of its settings files
+f32 = lambda n, v: bytes([n << 3 | 5]) + struct.pack('<f', v)
+bloc = lambda n, b: bytes([n << 3 | 2, len(b)]) + b
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
-    (d / 'camerasettings.camerasettings').write_bytes(bytes.fromhex('55000020415d0000904065cdcccc3e6dcdcc4c3ea00101'))
-    angles = b'\x0a\x18' + struct.pack('<6f', 67, 50, 55, 55, 55, 55)
-    corps = angles + b'\x12\x04\x0a\x02ks'  # one angle per camera, then a car's own settings
-    (d / 'CarCameras.carcamerausersettings').write_bytes(b'\x0a' + bytes([len(corps)]) + corps)
+    lire = lambda voiture: e.camera(d, voiture, 'Local\\ecp_essai')
     with mmap.mmap(-1, 800, 'Local\\ecp_essai') as page:
         struct.pack_into('<3f', page, 208, 1.5, 0.05, -0.03)  # heading, pitch, roll
-        vue = e.camera(d, 'Local\\ecp_essai')
-    assert close(vue, (0.05, -0.03, math.radians(67), 0.4), 1e-6), vue
-    (d / 'camerasettings.camerasettings').write_bytes(b'')  # a setting at 0 is not written
-    assert e.camera(d, 'Local\\ecp_essai')[3] == 0
+        v = lire(RS6)  # nothing ever changed: no file, the game's own values
+        assert close(v[:4], (0.05, -0.03, math.radians(55), 0.4), 1e-6) and v[4] == e.ECRANS[RS6][4], v
+        assert close(v[5], (math.radians(-0.325), math.pi), 1e-9), v
+        (d / 'camerasettings.camerasettings').write_bytes(bytes.fromhex('55000020415d0000904065cdcc4c3e6dcdcc4c3ea00101'))
+        place, angles = f32(1, 0.34) + f32(2, 1.044) + f32(3, -0.267), f32(1, -0.955) + f32(2, 180)
+        voiture = bloc(1, P911.encode()) + bloc(2, bloc(1, place) + bloc(1, f32(1, 9)) + bloc(2, angles) + bloc(2, f32(1, 9)))
+        (d / 'CarCameras.carcamerausersettings').write_bytes(bloc(1, bloc(1, struct.pack('<6f', 67, 50, 55, 55, 55, 55)) + bloc(2, voiture)))
+        v = lire(P911)  # its seat was moved
+        assert close(v[2:4], (math.radians(67), 0.2), 1e-6) and close(v[4], SIEGE[0], 1e-6) and close(v[5], map(math.radians, SIEGE[1]), 1e-6), v
+        assert lire(RS6)[4] == e.ECRANS[RS6][4]  # not this one's
+        (d / 'camerasettings.camerasettings').write_bytes(b'')  # a setting at 0 is not written
+        assert lire(P911)[3] == 0
+        sans_angle = bloc(2, bloc(1, P911.encode()) + bloc(2, bloc(1, place)))
+        for abime in (b'\x0a\xff', b'\xff' * 40, b'', bloc(1, sans_angle)):  # cut short, or not what it was: the game's own values
+            (d / 'CarCameras.carcamerausersettings').write_bytes(abime)
+            assert lire(P911)[4] == e.ECRANS[P911][4], abime
 
-# touch: the set-up, then taps; what the log says (car, clic, calib, media)
+# touch: taps at once on any car; the one-click set-up; what the log says (car, clic, calib, media)
 with tempfile.TemporaryDirectory() as d:
     f = Path(d) / 'calibrage.json'
-    t = e.Toucher(f)
-    assert e.traiter(t, 'car ks_x', 0) is None and t.voiture == 'ks_x'
-    assert t.etat(0) == {}
-    e.traiter(t, 'clic 100 100 1000 500', 1000)  # not set up: the first click brings the first target
-    assert t.etat(1000) == {'calib': 0}
-    px = [(x * 1000, y * 500) for x, y in q]
-    for i, (x, y) in enumerate(px):
-        e.traiter(t, f'clic {x} {y} 1000 500', 2000 + 600 * i)
-        if i < 3:  # the same target again while it moves on: still one corner
-            e.traiter(t, f'clic {x + 3} {y} 1000 500', 2300 + 600 * i)
-        assert t.etat(2300 + 600 * i) == ({'calib': i + 1} if i < 3 else {})
-    assert json.loads(f.read_text(encoding='utf-8'))['ks_x']
-    x, y = e.projeter(g, 0.5, 0.25)
-    e.traiter(t, f'clic {x * 1000} {y * 500} 1000 500', 5000)
-    taps = t.etat(5000)['taps']
-    assert len(taps) == 1 and taps[0][0] == 5000 and close(taps[0][1:], (0.5, 0.25), 1e-4), taps
-    e.traiter(t, f'clic {x * 1000} {y * 500} 1000 500', 5100)  # a double click is one touch
-    e.traiter(t, 'clic 5 5 1000 500', 5400)  # beside the screen: nothing
-    assert len(t.etat(5400)['taps']) == 1
-    assert t.etat(6000) == {}  # each tap listed for a second
+    f.write_text(json.dumps({P911: [[0.5, 0.5], [0.7, 0.5], [0.7, 0.7], [0.5, 0.7]]}))  # four corners by hand, as before 26/12: ignored
+    sur = lambda voiture, u, v, dx=0, dy=0: 'clic {} {} 2560 1440'.format(*(a + b for a, b in zip(
+        e.projeter(e.homographie(e.CIBLES, coins(voiture, 0, 0, SIEGE)), u, v), (dx, dy))))
+    t = e.Toucher(f, lambda voiture: vue(0, 0, SIEGE))
+    e.traiter(t, 'clic 1800 1100 2560 1440', 500)  # no car yet
+    assert t.etat(500) == {}
+    assert e.traiter(t, f'car {P911}', 600) is None and t.voiture == P911
+    e.traiter(t, sur(P911, 0.5, 0.25), 1000)
+    taps = t.etat(1000)['taps']
+    assert len(taps) == 1 and taps[0][0] == 1000 and close(taps[0][1:], (0.5, 0.25), 1e-3), taps
+    e.traiter(t, sur(P911, 0.5, 0.25), 1100)  # a double click is one touch
+    e.traiter(t, 'clic 5 5 2560 1440', 1400)  # beside the screen: nothing
+    assert len(t.etat(1400)['taps']) == 1
+    assert t.etat(2000) == {}  # each tap listed for a second
     # 20/12: a little past an edge (B's buttons line the bottom, A's the left) is pulled onto it; further out is beside
-    x, y = e.projeter(g, -0.08, 1.04)
-    e.traiter(t, f'clic {x * 1000} {y * 500} 1000 500', 7000)
-    x, y = e.projeter(g, 0.5, 1.2)
-    e.traiter(t, f'clic {x * 1000} {y * 500} 1000 500', 7200)
+    e.traiter(t, sur(P911, -0.08, 1.04), 7000)
+    e.traiter(t, sur(P911, 0.5, 1.2), 7200)
     assert [k[1:] for k in t.etat(7200)['taps']] == [[0.0, 1.0]]
-    # kept for the next run; four clicks that make no screen start the set-up again
-    t2 = e.Toucher(f)
-    t2.voiture = 'ks_x'
-    e.traiter(t2, 'calib', 0)
-    for i, (x, y) in enumerate([px[0], px[2], px[1], px[3]]):
-        e.traiter(t2, f'clic {x} {y} 1000 500', 300 * i)
-    assert t2.etat(900) == {'calib': 0}
-    # a sliver saved before the shape check counts as no set-up
-    e.ecrire(f.parent, f.name, json.dumps({'ks_x': SLIVER}))
-    t3 = e.Toucher(f)
-    t3.voiture = 'ks_x'
-    e.traiter(t3, 'clic 500 250 1000 500', 0)
-    assert t3.etat(0) == {'calib': 0}
-    # 20/12: the click that brings the game back (2 ms after the game's line) is no corner, the set-up goes on;
-    # back by the keyboard, the next click a second later is one
-    t4 = e.Toucher(Path(d) / 'vide.json')
-    t4.voiture = 'ks_x'
-    e.traiter(t4, 'clic 500 250 1000 500', 0)
-    e.traiter(t4, f'clic {px[0][0]} {px[0][1]} 1000 500', 300)
-    assert t4.etat(300) == {'calib': 1}
-    e.traiter(t4, 'retour', 9000)
-    e.traiter(t4, f'clic {px[1][0]} {px[1][1]} 1000 500', 9002)
-    assert t4.etat(9002) == {'calib': 1}
-    e.traiter(t4, 'retour', 20000)
-    e.traiter(t4, f'clic {px[1][0]} {px[1][1]} 1000 500', 21100)
-    assert t4.etat(21100) == {'calib': 2}
-    assert e.traiter(t2, 'media toggle', 0) == 'toggle' and e.traiter(t2, 'media format c:', 0) is None
-    assert e.traiter(t2, 'clic 1 2', 0) is None and e.traiter(t2, 'clic 1 2 0 0', 0) is None
-    # set up on a slope, clicked on the flat: the lean is taken out of both; a camera that can't be read takes nothing out
-    pente = math.radians(-7.76), math.radians(2.76), math.radians(67), 0.4
-    t5 = e.Toucher(Path(d) / 'pente.json', lambda: pente)
-    t5.voiture = 'ks_x'
-    e.traiter(t5, 'calib', 0)
-    for i, (x, y) in enumerate(PENTE):
-        e.traiter(t5, f'clic {x} {y} 2560 1440', 300 * (i + 1))
-    pente = 0.0, 0.0, math.radians(67), 0.4
-    e.traiter(t5, f'clic {PLAT[2][0]} {PLAT[2][1]} 2560 1440', 5000)
-    assert close(t5.etat(5000)['taps'][0][1:], e.CIBLES[2], 0.08), t5.taps
-
-    def illisible():
-        raise FileNotFoundError
-    t5.camera = illisible
-    e.traiter(t5, f'clic {PENTE[2][0]} {PENTE[2][1]} 2560 1440', 7000)
-    assert t5.etat(7000)['taps'][0][2] == 1.0, t5.taps  # 88 px lower on the monitor: past the screen's edge
+    # « Régler »: one click on the target in the middle moves the screen, here 30 px right and 12 up; one far from it does not
+    e.traiter(t, 'calib', 9000)
+    assert t.etat(9000) == {'calib': True}
+    e.traiter(t, 'clic 700 300 2560 1440', 9300)
+    assert t.etat(9300) == {'calib': True}
+    e.traiter(t, sur(P911, 0.5, 0.5, 30, -12), 9600)
+    assert t.etat(9600) == {}
+    for toucher in (t, e.Toucher(f, t.camera)):  # kept for the next run
+        toucher.voiture = P911
+        e.traiter(toucher, sur(P911, 0.9, 0.2, 30, -12), 12000)
+        assert close(toucher.etat(12000)['taps'][0][1:], (0.9, 0.2), 1e-3), toucher.taps
+    # a set-up left by changing car does not go on in the next one, which has no shift of its own
+    e.traiter(t, 'calib', 13000)
+    e.traiter(t, f'car {RS6}', 13100)
+    e.traiter(t, sur(RS6, 0.3, 0.3), 14000)
+    assert t.etat(14000)['taps'][0][0] == 14000 and close(t.taps[-1][1:], (0.3, 0.3), 1e-3), t.taps
+    # 20/12: the click that brings the game back (2 ms after the game's line) is no tap; the next one, a second later, is
+    e.traiter(t, 'retour', 20000)
+    e.traiter(t, sur(RS6, 0.3, 0.3), 20002)
+    assert t.etat(20002) == {}
+    e.traiter(t, sur(RS6, 0.3, 0.3), 21100)
+    assert len(t.etat(21100)['taps']) == 1
+    assert e.traiter(t, 'media toggle', 0) == 'toggle' and e.traiter(t, 'media vol+', 0) == 'vol+' and e.traiter(t, 'media format c:', 0) is None
+    assert e.traiter(t, 'clic 1 2', 0) is None and e.traiter(t, 'clic 1 2 0 0', 0) is None
     # 20/12: the other cars, sent by the HUD once a second, reach the screen as they came while they keep coming
-    assert e.traiter(t2, 'autos 10,-20,90 -5,7,180', 30000) is None
-    assert t2.etat(32000)['autos'] == '10,-20,90 -5,7,180' and 'autos' not in t2.etat(32600)
+    assert e.traiter(t, 'autos 10,-20,90 -5,7,180', 30000) is None
+    assert t.etat(32000)['autos'] == '10,-20,90 -5,7,180' and 'autos' not in t.etat(32600)
 
 # the game's log: what it held before the start only gives the car; a line being written waits
 with tempfile.TemporaryDirectory() as d:
@@ -280,8 +267,11 @@ with tempfile.TemporaryDirectory() as d:
     d, logs, arret = Path(d) / 'ecp', Path(d) / 'Logs', threading.Event()
     d.mkdir()
     logs.mkdir()
-    e.ecrire(d, 'calibrage.json', json.dumps({'ks_x': q}))
-    e.ecrire(logs, 'log-1.txt', '[t] [ECP>] car ks_x\n')
+    e.ecrire(d, 'calibrage.json', '{}')
+    e.ecrire(logs, 'log-1.txt', f'[t] [ECP>] car {P911}\n')
+    e.camera = lambda ace, voiture: vue(0, 0, SIEGE)
+    son = SimpleNamespace(v=0.15, GetMasterVolume=lambda: son.v, SetMasterVolume=lambda v, _: setattr(son, 'v', v))
+    e.sons = lambda joueur: [son] if joueur == 'Spotify' else []
     fil = threading.Thread(target=e.tourner, args=(d, logs, arret), daemon=True)
     fil.start()
 
@@ -303,11 +293,15 @@ with tempfile.TemporaryDirectory() as d:
     for _ in range(5):
         t0 = time.time()
         with open(logs / 'log-1.txt', 'ab') as w:
-            w.write(b'[t] [ECP>] clic 610 340 1000 500\n[t] [ECP>] media next\n')
+            w.write(f'[t] [ECP>] {sur(P911, 0.4, 0.4)}\n[t] [ECP>] media next\n'.encode())
         attendre(lambda v: any(k[0] > t0 * 1000 - 5 for k in v.get('taps', [])))
         retards.append(round(time.time() - t0, 3))
         time.sleep(0.2)
     assert max(retards) < 0.5, retards
+    for ordre, attendu in (('vol-', 5), ('vol-', 0), ('vol+', 10)):  # 15 % at first; never under 0
+        with open(logs / 'log-1.txt', 'ab') as w:
+            w.write(f'[t] [ECP>] media {ordre}\n'.encode())
+        attendre(lambda v: v.get('vol') == attendu)
     v = attendre(lambda v: v.get('art') and lent.ordres)
     assert (d / f'art-{v["art"]}.txt').read_text().startswith('data:image/jpeg'), v
     arret.set()

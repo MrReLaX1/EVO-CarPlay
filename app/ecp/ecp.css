@@ -30,12 +30,13 @@
 #ecp .art.pic .ic { display: none; }
 #ecp .art.big { width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: calc(var(--u) * 3); }
 #ecp .art.small { width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: calc(var(--u) * 1.8); }
-/* the song's words: ecp.js cuts them when too long (no text-overflow: ellipsis: seen in game, a long title was not drawn at all);
-   where they are centred, it is by their box, so a text not cut yet shows its beginning */
+/* the song's words: ecp.js makes them run when too long (no text-overflow: ellipsis: seen in game, a long title was not drawn at all);
+   where they are centred, it is by their box, so a long one starts at its beginning */
 #ecp .title { max-width: 100%; font-size: calc(var(--u) * 8); font-weight: 700; white-space: nowrap; overflow: hidden; }
 #ecp .artist { max-width: 100%; font-size: calc(var(--u) * 5.4); opacity: .62; margin-top: calc(var(--u) * .6);
                white-space: nowrap; overflow: hidden; }
-#ecp .title span, #ecp .artist span { display: inline; }
+#ecp .run { display: flex; flex-direction: row; }
+#ecp .run div { flex: none; }
 #ecp .music { position: absolute; left: calc(var(--u) * 9); right: calc(var(--u) * 9); top: 0; bottom: 0; }
 #ecp .music .info { flex: 1; margin-left: calc(var(--u) * 7); overflow: hidden; }
 #ecp .prog { margin-top: calc(var(--u) * 5); }
@@ -48,6 +49,13 @@
 #ecp .cb .ic { width: 70%; height: 70%; }
 #ecp .cb.big { width: calc(var(--u) * 18); height: calc(var(--u) * 18); border-radius: calc(var(--u) * 9); background: #fff; }
 #ecp .cb.big .ic { width: 50%; height: 50%; }
+#ecp .music .cb { margin-right: calc(var(--u) * 6); }
+/* two round buttons with a level between them: the volume, the brightness */
+#ecp .stepper .zb { margin: 0; background: rgba(255, 255, 255, .14); }
+#ecp .lbar { width: calc(var(--u) * 30); height: calc(var(--u) * 1.6); margin: 0 calc(var(--u) * 3.5); border-radius: calc(var(--u) * .8);
+             background: rgba(255, 255, 255, .2); overflow: hidden; }
+#ecp .lfill { height: 100%; background: #fff; }
+#ecp .music .lbar { width: calc(var(--u) * 13); margin: 0 calc(var(--u) * 2.5); }
 
 /* map: the game's own pictures (track map, or the open world's tiles) under the cars */
 #ecp .mapv { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
@@ -66,6 +74,7 @@
 /* open world: the points of interest with the game's own icons and colours (a box on a pin whose tip is the place,
    turned with the map from that tip so it stays upright), and the other cars */
 #ecp .marks { position: absolute; left: 0; top: 0; }
+#ecp .lane { position: absolute; transform-origin: 0 50%; display: none; }  /* the route under the car */
 #ecp .poi { position: absolute; width: 0; height: 0; transform-origin: 0 0; }
 #ecp .pbox { position: absolute; left: calc(var(--u) * -3.5); top: calc(var(--u) * -8.8); width: calc(var(--u) * 6); height: calc(var(--u) * 6);
              border: calc(var(--u) * .5) solid rgba(27, 27, 27, .8); background: #333; color: #fff;
@@ -98,26 +107,28 @@
 #ecp .mini { position: absolute; left: calc(var(--u) * 3); top: calc(var(--u) * 3); bottom: calc(var(--u) * 3);
              width: calc(var(--u) * 34); border-radius: calc(var(--u) * 3); align-items: center; justify-content: center; }
 #ecp .mini .art.small { width: calc(var(--u) * 20); height: calc(var(--u) * 20); border-radius: calc(var(--u) * 2.4); }
-#ecp .mini .mtext { display: flex; flex-direction: column; align-items: center; align-self: stretch; margin: calc(var(--u) * 2.4) calc(var(--u) * 2); overflow: hidden; }
+#ecp .mini .mtext { display: flex; flex-direction: column; align-items: center; align-self: stretch; margin: calc(var(--u) * 2.4) calc(var(--u) * 1); overflow: hidden; }
 #ecp .mini .title { font-size: calc(var(--u) * 4.6); }
 #ecp .mini .artist { font-size: calc(var(--u) * 3.6); margin: 0; }
 #ecp .mini .cb { width: calc(var(--u) * 11); height: calc(var(--u) * 11); margin: 0; }
 
 /* settings */
 #ecp .settings { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }
-#ecp .sgroup { align-items: center; margin: 0 calc(var(--u) * 4); }
-#ecp .slabel { font-size: calc(var(--u) * 5); opacity: .6; margin-bottom: calc(var(--u) * 4); }
-#ecp .schoice { align-items: center; padding: calc(var(--u) * 2); margin: 0 calc(var(--u) * 3.5); border-radius: calc(var(--u) * 3);
-                border: calc(var(--u) * .7) solid transparent; }
-#ecp .sprev { position: relative; width: calc(var(--u) * 44); height: calc(var(--u) * 22); border-radius: calc(var(--u) * 2);
+#ecp .sline { width: calc(var(--u) * 124); height: calc(var(--u) * 15.5); }
+#ecp .slabel { width: calc(var(--u) * 46); font-size: calc(var(--u) * 5.4); opacity: .7; }
+#ecp .schoice { padding: calc(var(--u) * .8); margin-right: calc(var(--u) * 5); border-radius: calc(var(--u) * 2.6);
+                border: calc(var(--u) * .6) solid transparent; }
+#ecp .sprev { position: relative; width: calc(var(--u) * 22); height: calc(var(--u) * 10.4); border-radius: calc(var(--u) * 1.6);
               background: #0e1016; overflow: hidden; }
-#ecp .pv { position: absolute; border-radius: calc(var(--u) * 1); }
-#ecp .sname { font-size: calc(var(--u) * 5.4); font-weight: 700; margin-top: calc(var(--u) * 2); }
-#ecp .sprev.sq { display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 22); }
-#ecp .sprev.sq .ic { width: 60%; height: 60%; }
+#ecp .pv { position: absolute; border-radius: calc(var(--u) * .6); }
+#ecp .sname { font-size: calc(var(--u) * 5.4); font-weight: 700; margin: 0 calc(var(--u) * 2) 0 calc(var(--u) * 2.4); }
+#ecp .pill { height: calc(var(--u) * 11); padding: 0 calc(var(--u) * 5); margin-right: calc(var(--u) * 2.5); border-radius: calc(var(--u) * 5.5);
+             background: rgba(255, 255, 255, .14); font-size: calc(var(--u) * 5); font-weight: 500; }
+/* over everything: black, more or less see-through, for the brightness and the night */
+#ecp .shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; transition: opacity .6s; }
 
 /* touch: the set-up target, and a ring where a tap landed */
-#ecp .target { position: absolute; width: calc(var(--u) * 12); height: calc(var(--u) * 12);
+#ecp .target { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 12); height: calc(var(--u) * 12);
                margin-left: calc(var(--u) * -6); margin-top: calc(var(--u) * -6); }
 #ecp .ring { position: absolute; width: calc(var(--u) * 8); height: calc(var(--u) * 8); margin-left: calc(var(--u) * -4);
              margin-top: calc(var(--u) * -4); border-radius: calc(var(--u) * 4); border: calc(var(--u) * .6) solid rgba(255, 255, 255, .85); }
@@ -148,6 +159,7 @@
 #ecp .A .dot.mine { background: #0a84ff; }
 #ecp .A .mini { background: rgba(28, 30, 38, .86); }
 #ecp .A .schoice.on { border-color: #fff; }
+#ecp .A .pill.on { background: #fff; color: #111; }
 
 /* B: flat cards, navigation bar at the bottom */
 #ecp .B { background: #0f1012; color: #e8eaed; }
@@ -179,6 +191,8 @@
 #ecp .B .dot.mine { background: #8ab4f8; }
 #ecp .B .mini { background: #202124; }
 #ecp .B .schoice.on { border-color: #8ab4f8; }
+#ecp .B .pill.on { background: #8ab4f8; color: #0b1a33; }
+#ecp .B .lfill { background: #8ab4f8; }
 
 /* upright screens (ecp.js sets data-shape=tall; --u = 1/100 of the width there): A's dock along the bottom, cards stacked */
 #ecp[data-shape=tall] .A { flex-direction: column-reverse; }
@@ -200,16 +214,20 @@
 #ecp[data-shape=tall] .mini .artist { font-size: calc(var(--u) * 4); }
 #ecp[data-shape=tall] .mini .cb { width: calc(var(--u) * 13); height: calc(var(--u) * 13); }
 #ecp[data-shape=tall] .music { flex-direction: column; justify-content: center; left: calc(var(--u) * 8); right: calc(var(--u) * 8); }
-#ecp[data-shape=tall] .art.big { width: calc(var(--u) * 64); height: calc(var(--u) * 64); }
+#ecp[data-shape=tall] .art.big { width: calc(var(--u) * 54); height: calc(var(--u) * 54); }
 #ecp[data-shape=tall] .music .info { display: flex; flex-direction: column; align-items: center; flex: none; align-self: stretch; margin: calc(var(--u) * 7) 0 0 0; }
 #ecp[data-shape=tall] .music .prog, #ecp[data-shape=tall] .music .ctrls { align-self: stretch; }
 #ecp[data-shape=tall] .music .title { font-size: calc(var(--u) * 7); }
-#ecp[data-shape=tall] .music .ctrls { justify-content: center; }
+#ecp[data-shape=tall] .music .ctrls { justify-content: center; flex-wrap: wrap; }
+#ecp[data-shape=tall] .music .ctrls .sp { display: none; }
+#ecp[data-shape=tall] .music .stepper { width: 100%; justify-content: center; margin-top: calc(var(--u) * 4); }
+#ecp[data-shape=tall] .music .lbar { width: calc(var(--u) * 36); margin: 0 calc(var(--u) * 4); }
 #ecp[data-shape=tall] .music .cb { margin: 0 calc(var(--u) * 4); }
-#ecp[data-shape=tall] .settings { flex-direction: column; }
-#ecp[data-shape=tall] .sgroup { margin: calc(var(--u) * 4) 0; }
-#ecp[data-shape=tall] .sprev { width: calc(var(--u) * 28); height: calc(var(--u) * 42); }
-#ecp[data-shape=tall] .sprev.sq { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
+#ecp[data-shape=tall] .sline { width: calc(var(--u) * 88); height: calc(var(--u) * 28); }
+#ecp[data-shape=tall] .slabel { width: calc(var(--u) * 32); font-size: calc(var(--u) * 5); }
+#ecp[data-shape=tall] .sprev { width: calc(var(--u) * 14); height: calc(var(--u) * 21); }
+#ecp[data-shape=tall] .settings .lbar { width: calc(var(--u) * 24); margin: 0 calc(var(--u) * 3); }
+#ecp[data-shape=tall] .pill { padding: 0 calc(var(--u) * 3.4); margin-right: calc(var(--u) * 2); }
 #ecp[data-shape=tall] .B .nav { height: calc(var(--u) * 18); }
 #ecp[data-shape=tall] .B .nbtn { width: calc(var(--u) * 14); height: calc(var(--u) * 14); border-radius: calc(var(--u) * 7); }
 #ecp[data-shape=tall] .B .nbtn .ic { width: calc(var(--u) * 7.5); height: calc(var(--u) * 7.5); }

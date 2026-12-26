@@ -5,11 +5,12 @@
 <title>Faux jeu · écran central 911</title>
 <!-- Harness only: stands in for the game around ecp.js (a 2048×1024 car screen page, its models and calls).
      ?style=a|b&app=home|map|music|set&mode=freeroam|timing&song=0|1&pc=<folder URL>&m=<m-file>
-     &taps=u:v,u:v… (one tap every 0.6 s, fractions of the screen's box) &calib=0-3 (the set-up target shown)
+     &taps=u:v,u:v… (one tap every 0.6 s, fractions of the screen's box) &calib=1 (the set-up target shown)
+     &vol=0-100 (the player's volume) &lights=1 (the car's lights on: night, in Auto)
      &autos=0 (no other cars) &fonts=<URL of a folder holding the game's acevoicons.ttf, for the real icons>
      &chart=<URL of a folder holding the open world map's tiles as PNGs named as the game's> &route=0 (no GPS route)
      &car=<car id>&page=<width>x<height> (another car's screen page; the 911's dashed box is then left out)
-     &trace=1 (the other cars' biggest frame-to-frame step and how many song texts are wider than their place, in the console) -->
+     &trace=1 (the other cars' biggest frame-to-frame step and how many song texts are wider than their place without running, in the console) -->
 <style>
   html, body { margin: 0; background: #000; }
   body { position: relative; width: 2048px; height: 1024px; overflow: hidden; transform-origin: 0 0; }
@@ -28,6 +29,7 @@
   document.body.style.width = PAGE[0] + 'px';
   document.body.style.height = PAGE[1] + 'px';
   if (q.get('car')) document.querySelector('.seen').style.display = 'none';
+  if (q.get('lights')) document.body.classList.add('lights-on');
   window.ECP_CAR = q.get('car') || 'ks_porsche_992_gt3_rs';
   window.ECP_BASE = '../app/ecp/';
   window.ECP_STYLE = q.get('style') || 'a';
@@ -94,7 +96,8 @@
       album: '', playing: true, pos: 64 + (now - t0) / 1000, dur: 212, at: now, art: 'faux' };
     var taps = TAPS.filter(function (k) { return now >= k[0] && now - k[0] < 1000; });  // each listed for a second
     if (taps.length) v.taps = taps;
-    if (q.get('calib')) v.calib = +q.get('calib');
+    if (q.get('calib')) v.calib = true;
+    if (q.get('vol')) v.vol = +q.get('vol');
     if (MODE === 'freeroam' && q.get('autos') !== '0') {  // three other cars going straight at 20 m/s, sent once a second as the HUD does
       v.autos = [[1540, -760, 30], [1460, -640, 200], [1600, -700, 95]].map(function (k, i) {
         var s = 20 * Math.floor((now - t0) / 1000), a = k[2] * Math.PI / 180;
@@ -160,7 +163,7 @@
       }
       if (t < 5000) requestAnimationFrame(f);
       else console.log('trace: ' + n + ' frames, fastest ' + fast.toFixed(0) + ' px/s, first steps ' + steps.join(' ') + ', texts too wide: ' +
-        [].filter.call(document.querySelectorAll('#ecp .title span, #ecp .artist span'), function (s) { return s.offsetWidth > s.parentNode.parentNode.clientWidth; }).length);
+        [].filter.call(document.querySelectorAll('#ecp .run'), function (r) { return r.children.length < 2 && r.firstChild.offsetWidth > r.parentNode.parentNode.clientWidth; }).length);
     })();
   })();
   function fit() { document.body.style.transform = 'scale(' + Math.min(innerWidth / PAGE[0], innerHeight / PAGE[1]) + ')'; }
