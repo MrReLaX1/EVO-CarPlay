@@ -1,5 +1,9 @@
 # EVO-CarPlay
 
+> **Projet vibe codé** avec Claude : les idées et les essais en jeu viennent de moi, le code vient de l'IA. C'est fait pour le plaisir, il peut rester des bugs.
+>
+> **Vibe-coded** with Claude: the ideas and the in-game testing are mine, the code is the AI's. It's made for fun, so there may still be bugs.
+
 **CarPlay et Android Auto pour Assetto Corsa EVO !**<br>CarPlay and Android Auto for Assetto Corsa EVO!
 
 [Français](#français) | [English](#english)
