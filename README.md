@@ -20,10 +20,10 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 - **Carte du monde ouvert** : ta position, les autres joueurs, les points d'intérêt, ton tracé GPS et un zoom.
 - **Deux styles** : A façon CarPlay, B façon Android Auto. Les écrans verticaux ont leur propre disposition.
 - **Mode nuit** : l'écran s'assombrit de 19 h 30 à 7 h 30 (heure du jeu), ou quand tu allumes tes phares. La luminosité se règle aussi.
-- **Toucher** : rien à régler, sur 21 voitures.
+- **Toucher** : rien à régler, sur 21 voitures, même la tête tournée.
 - **Mises à jour** : l'app propose les nouvelles versions publiées ici.
 
-Nouveau : la musique ne se fige plus, le volume est celui de Spotify, le mode nuit suit l'heure du jeu et les flèches de la carte se voient bien mieux.
+Nouveau : le toucher suit ta tête quand tu regardes sur le côté, et tu changes de musique depuis la carte.
 
 <p align="center">
   <img src="images/musique.png" width="49%" alt="La page Musique">
@@ -33,7 +33,7 @@ Nouveau : la musique ne se fige plus, le volume est celui de Spotify, le mode nu
 
 ### Installation
 
-1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/3.1/EVO-CarPlay.exe).
+1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/3.2/EVO-CarPlay.exe).
 2. Ferme le jeu, ouvre l'app et clique « Installer ».
 3. Laisse-la ouverte pendant que tu joues : elle envoie ta musique et tes clics à l'écran. Si tu fermes sa fenêtre, elle continue en icône près de l'heure.
 
@@ -43,7 +43,7 @@ Nouveau : la musique ne se fige plus, le volume est celui de Spotify, le mode nu
 
 Il faut Windows 10 ou 11 et le jeu sur Steam. L'app n'est pas signée : Windows peut afficher un avertissement à la première ouverture.
 
-L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller » remet tout comme avant. Si une mise à jour du jeu enlève l'écran, rouvre l'app, jeu fermé, et clique « Mettre à jour ».
+L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller » remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Si une mise à jour du jeu enlève l'écran, rouvre l'app, jeu fermé, et clique « Mettre à jour ».
 
 <details>
 <summary>Les 21 voitures</summary>
@@ -59,22 +59,22 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 - **Open world map**: your position, the other players, the points of interest, your GPS route and a zoom.
 - **Two styles**: A looks like CarPlay, B like Android Auto. Upright screens have their own layout.
 - **Night mode**: the screen dims from 7:30 pm to 7:30 am (game time), or when you turn your lights on. Brightness can be set too.
-- **Touch**: nothing to set up, on 21 cars.
+- **Touch**: nothing to set up, on 21 cars, even with your head turned.
 - **Updates**: the app offers the new versions published here.
 
-New: the music no longer freezes, the volume is Spotify's own, night mode follows the game's clock and the arrows on the map are much easier to see.
+New: touch follows your head when you look to the side, and you can change songs from the map.
 
 ### Install
 
 The app is in French, so the button names below are too.
 
-1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/3.1/EVO-CarPlay.exe).
+1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/3.2/EVO-CarPlay.exe).
 2. Close the game, open the app and click "Installer".
 3. Keep it open while you play: it sends your music and your clicks to the screen. If you close its window, it keeps running as an icon next to the clock.
 
 You need Windows 10 or 11 and the game on Steam. The app is not signed, so Windows may show a warning the first time you open it.
 
-The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Désinstaller" (uninstall) puts everything back. If a game update removes the screen, open the app again with the game closed and click "Mettre à jour" (update).
+The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Désinstaller" (uninstall) puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. If a game update removes the screen, open the app again with the game closed and click "Mettre à jour" (update).
 
 <details>
 <summary>The 21 cars</summary>

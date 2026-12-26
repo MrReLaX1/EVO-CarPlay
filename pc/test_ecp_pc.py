@@ -2,6 +2,7 @@
 usage: py -3.14 test_ecp_pc.py"""
 import asyncio
 import base64
+import ctypes
 import datetime as dt
 import io
 import json
@@ -106,8 +107,9 @@ VUS = [(P911, -1.4, -2.9, SIEGE, [(1687, 1050), (2013, 1049), (2028, 1154), (170
        (RS6, 0.1, -0.1, (e.ECRANS[RS6][4], (e.ECRANS[RS6][5], 180.0)), [(1757, 1106), (2100, 1127), (2134, 1266), (1778, 1244)])]
 
 
-def vue(tangage, roulis, siege, champ=67, verrou=0.4):
-    return *map(math.radians, (tangage, roulis, champ)), verrou, siege[0], [math.radians(a) for a in siege[1]]
+def vue(tangage, roulis, siege, champ=67, verrou=0.4, regard=0, tete=(0, 0, 0)):
+    return (*map(math.radians, (tangage, roulis, champ)), verrou, [a + b for a, b in zip(siege[0], tete)],
+            [math.radians(a) for a in (*siege[1], regard)])
 
 
 def coins(voiture, *v, **k):
@@ -120,24 +122,77 @@ for voiture, tangage, roulis, siege, clics in VUS:
 assert math.dist(coins(P911, -1.4, -2.9, SIEGE)[0], coins(P911, 2.7, 2.5, SIEGE)[0]) > 20  # the lean does move the screen
 a, b = coins(P911, 9, 4, SIEGE, verrou=0), coins(P911, 0, 0, SIEGE, verrou=0)  # not without « Verrouillage horizon »
 assert all(close(x, y, 1e-6) for x, y in zip(a, b))
+# 26/12: the head turned (degrees, to the left) and thrown (metres), against the game's own function run on the same numbers
+for regard, tete, la in ((-35, (0, 0, 0), [(996.2, 1009.3), (1257.3, 964.6), (1260.6, 1053.8), (999.3, 1113.4)]),
+                         (-35, (0, 0.00272, 0.04893), [(1023.8, 1032.6), (1293.7, 982.3), (1297.2, 1075.8), (1027.3, 1142.8)]),
+                         (20, (0, 0, 0), [(2204.8, 1087.4), (2766.2, 1134.1), (2775.7, 1287.4), (2209.9, 1221.1)])):
+    c = coins(P911, 3, -2, SIEGE, regard=regard, tete=tete)
+    assert max(math.dist(a, b) for a, b in zip(c, la)) < 0.5, (regard, c)
+
+
+def objet(classe):
+    """A C++ object as the game's memory holds it, its class named the way the compiler does; (the bytes, where they are)."""
+    b = ctypes.create_string_buffer(0x300)
+    a = ctypes.addressof(b)
+    struct.pack_into('<Q', b, 0, a + 0x208)  # its table of functions, and just before it what leads to the name
+    struct.pack_into('<Q', b, 0x200, a + 0x220)
+    struct.pack_into('<6I', b, 0x220, 1, 0, 0, 0x240, 0, 0x220)
+    struct.pack_into('<16x64s', b, 0x240, classe)
+    return b, a
+
+
+# how the head is turned, read in a process's memory: this one's, with the game's three objects made up
+cockpit, a = objet(b'.?AVCockpitCamera@@')
+mode, m = objet(b'.?AVCameraDrivableManager@@')
+gestion, G = objet(b'.?AVCameraManager@@')
+struct.pack_into('<Q', mode, 0x28, a)
+struct.pack_into('<Q', gestion, 0x28, m)
+struct.pack_into('<f16x3f32xf', cockpit, 0x3c, -35, 0.01, -0.02, 0.03, 0)  # the look keys
+tourne, tete = e.regard(os.getpid(), G)
+assert tourne == -35 and close(tete, (0.01, -0.02, 0.03), 1e-6), (tourne, tete)
+struct.pack_into('<f', cockpit, 0x3c, 0)
+struct.pack_into('<f', cockpit, 0x7c, 12.5)  # « regarder avec le volant »
+assert e.regard(os.getpid(), G)[0] == 12.5
+autre, x = objet(b'.?AVBonnetCamera@@')
+
+
+def illisible(pid, adresse):
+    try:
+        e.regard(pid, adresse)
+    except OSError:
+        return True
+
+
+assert illisible(0, G) and illisible(True, G) and illisible(os.getpid(), 0) and illisible(os.getpid(), G + 8)
+struct.pack_into('<Q', mode, 0x28, x)  # the bonnet's camera in use
+assert illisible(os.getpid(), G)
+struct.pack_into('<Q', mode, 0x28, a)
+for faux in (500, math.nan):  # not an angle: the game's objects are no longer made that way
+    struct.pack_into('<f', cockpit, 0x3c, faux)
+    assert illisible(os.getpid(), G), faux
+struct.pack_into('<f', cockpit, 0x3c, -35)
+struct.pack_into('<f', cockpit, 0x7c, 0)
 
 # what the game says of its camera: the page it shares with outside apps, and two of its settings files
 f32 = lambda n, v: bytes([n << 3 | 5]) + struct.pack('<f', v)
 bloc = lambda n, b: bytes([n << 3 | 2, len(b)]) + b
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
-    lire = lambda voiture: e.camera(d, voiture, 'Local\\ecp_essai')
+    lire = lambda voiture, *jeu: e.camera(d, voiture, *jeu, page='Local\\ecp_essai')
     with mmap.mmap(-1, 800, 'Local\\ecp_essai') as page:
         struct.pack_into('<3f', page, 208, 1.5, 0.05, -0.03)  # heading, pitch, roll
         v = lire(RS6)  # nothing ever changed: no file, the game's own values
         assert close(v[:4], (0.05, -0.03, math.radians(55), 0.4), 1e-6) and v[4] == e.ECRANS[RS6][4], v
-        assert close(v[5], (math.radians(-0.325), math.pi), 1e-9), v
+        assert close(v[5], (math.radians(-0.325), math.pi, 0), 1e-9), v
+        v = lire(RS6, os.getpid(), G)  # the head, in the game's memory
+        assert close(v[5], map(math.radians, (-0.325, 180, -35)), 1e-9), v
+        assert close(v[4], [a + b for a, b in zip(e.ECRANS[RS6][4], (0.01, -0.02, 0.03))], 1e-6), v
         (d / 'camerasettings.camerasettings').write_bytes(bytes.fromhex('55000020415d0000904065cdcc4c3e6dcdcc4c3ea00101'))
         place, angles = f32(1, 0.34) + f32(2, 1.044) + f32(3, -0.267), f32(1, -0.955) + f32(2, 180)
         voiture = bloc(1, P911.encode()) + bloc(2, bloc(1, place) + bloc(1, f32(1, 9)) + bloc(2, angles) + bloc(2, f32(1, 9)))
         (d / 'CarCameras.carcamerausersettings').write_bytes(bloc(1, bloc(1, struct.pack('<6f', 67, 50, 55, 55, 55, 55)) + bloc(2, voiture)))
         v = lire(P911)  # its seat was moved
-        assert close(v[2:4], (math.radians(67), 0.2), 1e-6) and close(v[4], SIEGE[0], 1e-6) and close(v[5], map(math.radians, SIEGE[1]), 1e-6), v
+        assert close(v[2:4], (math.radians(67), 0.2), 1e-6) and close(v[4], SIEGE[0], 1e-6) and close(v[5], map(math.radians, (*SIEGE[1], 0)), 1e-6), v
         assert lire(RS6)[4] == e.ECRANS[RS6][4]  # not this one's
         (d / 'camerasettings.camerasettings').write_bytes(b'')  # a setting at 0 is not written
         assert lire(P911)[3] == 0
@@ -189,6 +244,18 @@ with tempfile.TemporaryDirectory() as d:
     assert t.etat(20002) == {}
     e.traiter(t, sur(RS6, 0.3, 0.3), 21100)
     assert len(t.etat(21100)['taps']) == 1
+    # 26/12: the head turned towards the screen: a tap where it is seen, none where it was; turned away, none at all
+    t = e.Toucher(f, lambda voiture: vue(3, -2, SIEGE, regard=t.tourne))
+    t.voiture, t.tourne = RS6, 0
+    droit = sur(RS6, 0.3, 0.3)
+    t.tourne = -35
+    vers = e.homographie(e.CIBLES, coins(RS6, 3, -2, SIEGE, regard=-35))
+    e.traiter(t, 'clic {} {} 2560 1440'.format(*e.projeter(vers, 0.3, 0.3)), 40000)
+    assert close(t.taps[-1], (40000, 0.3, 0.3), 1e-3), t.taps
+    e.traiter(t, droit, 41000)
+    t.tourne = 90
+    e.traiter(t, droit, 42000)
+    assert len(t.taps) == 1, t.taps
     assert e.traiter(t, 'media toggle', 0) == 'toggle' and e.traiter(t, 'media vol+', 0) == 'vol+' and e.traiter(t, 'media format c:', 0) is None
     assert e.traiter(t, 'clic 1 2', 0) is None and e.traiter(t, 'clic 1 2 0 0', 0) is None
     # 20/12: the other cars, sent by the HUD once a second, reach the screen as they came while they keep coming
@@ -200,13 +267,15 @@ with tempfile.TemporaryDirectory() as d:
     d = Path(d)
     old, cur = d / 'log-261219-230000.txt', d / 'log-261219-234741.txt'
     old.write_bytes(b'[t] [gameface] [info] [ECP>] car old_car\n')
-    cur.write_bytes(b'[t] [gameface] [info] [ECP>] car ks_a \n[t] [gameface] [info] [ECP>] clic 1 2 3 4\n'
+    cur.write_bytes(b'[t] [gameplay] [info] CameraManager ctor (0x280ce847f50)\n[t] [gameplay] [info] CameraManager dtor (0x280ce847f50)\n'
+                    b'[t] [gameplay] [info] CameraManager ctor (0x280d94e5ae0)\n[t] [gameplay] [info] CameraManager init\n'
+                    b'[t] [gameface] [info] [ECP>] car ks_a \n[t] [gameface] [info] [ECP>] clic 1 2 3 4\n'
                     b'[t] [ui] [info] Entering occluded state (isMinimized=false isForeground=false)\n'
                     b'[t] [gameface] [info] [ECP-] ......\n[t] [gameface] [info] [ECP>] car ks_x\n')
     os.utime(old, (1, 1))
     j = e.Journal(d)
     textes = lambda: [c for _, c in j.lire()]
-    assert textes() == ['car ks_x'], 'before'
+    assert textes() == ['car ks_x'] and j.cameras == 0x280d94e5ae0, 'before'
     with open(cur, 'ab') as w:
         w.write(b'[t] [gameface] [info] [ECP>] clic 5 6 7 8\n[t] [gameface] [info] [ECP>] media tog')
     assert textes() == ['clic 5 6 7 8']
@@ -225,7 +294,7 @@ with tempfile.TemporaryDirectory() as d:
     os.utime(new, (time.time() + 10, time.time() + 10))
     assert j.lire() == []  # a new log is looked for every 2 s
     j.vu = -9.0
-    assert j.lire() == [(None, 'car ks_y'), (None, 'clic 1 1 2 2')]  # a new run of the game: everything counts
+    assert j.lire() == [(None, 'car ks_y'), (None, 'clic 1 1 2 2')] and j.cameras == 0  # a new run of the game: everything counts
 
 
 
@@ -291,7 +360,7 @@ with tempfile.TemporaryDirectory() as d:
     logs.mkdir()
     e.ecrire(d, 'calibrage.json', '{}')
     e.ecrire(logs, 'log-1.txt', f'[t] [ECP>] car {P911}\n')
-    e.camera = lambda ace, voiture: vue(0, 0, SIEGE)
+    e.camera = lambda ace, voiture, *jeu: vue(0, 0, SIEGE)
     fil = threading.Thread(target=e.tourner, args=(d, logs, arret), daemon=True)
     fil.start()
 

@@ -134,14 +134,15 @@
   var volume = function () {
     return S.song && S.song.vol != null ? '<div class="sp"></div>' + stepper('data-cmd="vol-"', 'data-cmd="vol+"', S.song.vol, ['quiet', 'loud']) : '';
   };
-  var ctrls = function (more) {
-    var dark = S.style === 'a' ? '#111' : '#0b1a33';
-    return '<div class="ctrls row"><div class="cb" data-cmd="prev">' + ic('prev') + '</div><div class="cb big" data-cmd="toggle">' +
-      ic(playing() ? 'pause' : 'play', dark) + '</div><div class="cb" data-cmd="next">' + ic('next') + '</div>' + (more || '') + '</div>';
+  // the song before, play or pause (its class and colour), the next one
+  var keys = function (cls, c) {
+    return '<div class="cb" data-cmd="prev">' + ic('prev') + '</div><div class="cb' + cls + '" data-cmd="toggle">' +
+      ic(playing() ? 'pause' : 'play', c) + '</div><div class="cb" data-cmd="next">' + ic('next') + '</div>';
   };
+  var ctrls = function (more) { return '<div class="ctrls row">' + keys(' big', S.style === 'a' ? '#111' : '#0b1a33') + (more || '') + '</div>'; };
   var music = function () { return '<div class="music row">' + art('big') + '<div class="info">' + words() + prog() + ctrls(volume()) + '</div></div>'; };
   var mini = function () {
-    return '<div class="mini col">' + art('small') + '<div class="mtext">' + words() + '</div><div class="cb" data-cmd="toggle">' + ic(playing() ? 'pause' : 'play') + '</div></div>';
+    return '<div class="mini col">' + art('small') + '<div class="mtext">' + words() + '</div><div class="row">' + keys('') + '</div></div>';
   };
   var mapv = function (cls) {
     return '<div class="mapv ' + cls + '"><div class="chart"></div><div class="tsq"></div><div class="arrow">' + ME + '</div></div>';

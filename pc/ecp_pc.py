@@ -7,11 +7,11 @@ it is being rewritten once crashed it. The cover goes once into art-<id>.txt (a 
 
 Clicks: the game gives the mouse to its HUD only, never to a car's screen. ecp-hud.js, in the HUD, writes each
 click into the game's log, which this app reads as it grows. Where the screen is on the monitor is worked out at each
-click from its place in the car (ecrans.py), the seat, the angle of view and the car's lean (camera, placer); a click on
-it is a tap the screen reads in m-<n>.json. Were it still a little off, one click on the target the screen shows (Réglages,
-Régler) moves it: calibrage.json in the same folder, one shift per car. The click that brings the game's window back to
-the front is no tap. The screen sends its own orders (play, next, volume...) through the log too, and the HUD the other
-cars of the open world, which the screen can't read itself.
+click from its place in the car (ecrans.py), the seat, the angle of view, the car's lean and the way the driver's head is
+turned (camera, regard, placer); a click on it is a tap the screen reads in m-<n>.json. Were it still a little off, one
+click on the target the screen shows (Réglages, Régler) moves it: calibrage.json in the same folder, one shift per car. The
+click that brings the game's window back to the front is no tap. The screen sends its own orders (play, next, volume...)
+through the log too, and the HUD the other cars of the open world, which the screen can't read itself.
 
 Runs in its own console (Lancer EVO-CarPlay PC.bat) or inside EVO-CarPlay.exe (installateur\\evo_carplay.py), which
 calls tourner() in a thread and takes the messages through dire. One of the two at a time: two would play each tap twice.
@@ -20,6 +20,7 @@ usage: py -3.14 ecp_pc.py [folder] [log folder]   (Ctrl+C or closing the window 
 import asyncio
 import base64
 import contextlib
+import ctypes
 import datetime
 import hashlib
 import io
@@ -32,6 +33,7 @@ import struct
 import sys
 import threading
 import time
+from ctypes import wintypes
 from pathlib import Path
 
 from PIL import Image
@@ -57,7 +59,9 @@ def dire(texte):
 
 
 def jeu_ouvert():
-    """The .bat is there only while playing; EVO-CarPlay.exe, there all day, puts a real look in its place."""
+    """The .bat is there only while playing; EVO-CarPlay.exe, there all day, puts a real look in its place, which gives the game's
+    process number."""
+    # shortcut: without that number the driver is taken to look straight ahead; look it up here if the .bat is used again
     return True
 
 
@@ -180,10 +184,11 @@ def tourner_point(q, p):
 
 def placer(points, forme, tangage, roulis, champ, verrou, oeil, angles):
     """Where these points of the car fall on a view forme times as wide as high, in fractions of it: the cockpit's camera as the
-    game's code sets it (0.10.2). « Verrouillage horizon » turns it back by that fraction of the way to the level, the seat's own
-    angle included. Checked on the player's own set-ups, 6 on 5 cars: 0.3 px off on average, 9 at most, at 2560×1440."""
+    game's code sets it (0.10.2). The head turns by angles[2] on the seat's own angles; « Verrouillage horizon » then turns the
+    whole back by that fraction of the way to the level. Checked at 2560×1440 on the player's own set-ups, 6 on 5 cars, 0.3 px off
+    on average, 9 at most, and against the game's own function, head turned: 0.3 px at most."""
     caisse = mul(autour(0, -tangage), autour(2, roulis))
-    vue = mul(caisse, mul(autour(1, angles[1]), autour(0, angles[0])))
+    vue = mul(caisse, mul(mul(autour(1, angles[1]), autour(0, angles[0])), autour(1, angles[2])))
     x, _, z = tourner_point(vue, (1, 0, 0))
     w, *axe = mul(inverse(vue), autour(1, math.atan2(-z, x)))  # what is left to turn to be level
     a = verrou * math.atan2(math.hypot(*axe), w) if w >= 0 else -verrou * math.atan2(math.hypot(*axe), -w)
@@ -192,6 +197,8 @@ def placer(points, forme, tangage, roulis, champ, verrou, oeil, angles):
     f, out = 0.5 / math.tan(champ / 2), []
     for p in points:
         x, y, z = tourner_point(vers, [a - b for a, b in zip(p, oeil)])
+        if z >= 0:
+            raise ArithmeticError('écran derrière la tête')
         out.append((0.5 - f * x / z / forme, 0.5 + f * y / z))
     return out
 
@@ -223,10 +230,46 @@ def champs(b):
     return lu
 
 
-def camera(ace, voiture, page='Local\\acevo_pmf_physics'):
+def regard(pid, gestion):
+    """The driver's head, beside the seat's own place: how far it is turned (degrees, to the left) by the look keys or with the
+    steering wheel, and how far it is thrown (metres) by the car. Only the game's memory has them: it is read, never written.
+    gestion: the address of the game's CameraManager, which its log gives. OSError when the cockpit's camera is not the one in use."""
+    k = ctypes.WinDLL('kernel32')
+    k.OpenProcess.restype, k.OpenProcess.argtypes = wintypes.HANDLE, (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k.ReadProcessMemory.argtypes = wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p
+    k.CloseHandle.argtypes = wintypes.HANDLE,
+    jeu = k.OpenProcess(0x10, False, pid)  # PROCESS_VM_READ and nothing more
+
+    def lire(adresse, forme):
+        b = ctypes.create_string_buffer(struct.calcsize(forme))
+        if not k.ReadProcessMemory(jeu, adresse, b, len(b), None):
+            raise OSError('mémoire du jeu illisible')
+        return struct.unpack(forme, b)
+
+    def en_cours(objet, classe):
+        """What a manager uses now, if it is of that C++ class: names outlive the game's updates, places in memory don't."""
+        o, = lire(objet + 0x28, '<Q')
+        table, = lire(o, '<Q')
+        fiche, = lire(table - 8, '<Q')  # RTTICompleteObjectLocator: 4th, the type's place in the exe; 6th, its own
+        *_, genre, _, soi = lire(fiche, '<6I')
+        if lire(fiche - soi + genre + 16, f'{len(classe)}s')[0] != classe:
+            raise OSError('autre caméra')
+        return o
+    try:
+        cockpit = en_cours(en_cours(gestion, b'.?AVCameraDrivableManager@@\0'), b'.?AVCockpitCamera@@\0')
+        touches, *tete, volant = lire(cockpit + 0x3c, '<f16x3f32xf')
+    finally:
+        k.CloseHandle(jeu)
+    if not (abs(touches + volant) <= 180 and max(map(abs, tete)) < 1):
+        raise OSError('caméra du jeu changée')
+    return touches + volant, tete
+
+
+def camera(ace, voiture, pid=0, gestion=0, page='Local\\acevo_pmf_physics'):
     """What placer needs after forme, angles in radians: the car's pitch (nose up) and roll (right side down), in the memory page
     the game keeps for outside apps; the cockpit's vertical angle of view, « Verrouillage horizon », the driver's eye and the
-    angles it looks at (up, round), in the game's settings. ace: its folder in Saved Games."""
+    angles it looks at (up, round), in the game's settings; the way the head is turned and thrown (regard). ace: its folder in
+    Saved Games."""
     # the game's own values, for what the player never changed (no file then) or what can't be read
     tangage, roulis, champ, verrou, oeil, angles = 0.0, 0.0, 55.0, 0.4, ECRANS[voiture][4], (ECRANS[voiture][5], 180.0)
     illisible = contextlib.suppress(OSError, ValueError, LookupError, TypeError, struct.error)
@@ -242,7 +285,11 @@ def camera(ace, voiture, page='Local\\acevo_pmf_physics'):
                 siege = champs(dict(champs(v))[2])
                 places, vises = ([b for k, b in siege if k == n] for n in (1, 2))
                 oeil, angles = ([dict(champs(b)).get(i, 0.0) for i in (1, 2, 3)] for b in (places[0], vises[0]))
-    return tangage, roulis, math.radians(champ), verrou, oeil, [math.radians(a) for a in angles[:2]]
+    tourne, tete = 0.0, (0, 0, 0)
+    with illisible:
+        tourne, tete = regard(pid, gestion)
+    return (tangage, roulis, math.radians(champ), verrou, tuple(a + b for a, b in zip(oeil, tete)),
+            [math.radians(a) for a in (*angles[:2], tourne)])
 
 
 class Toucher:
@@ -262,7 +309,8 @@ class Toucher:
             return
         self.dernier = ms
         vue = self.camera(self.voiture)
-        dire('Clic : tangage {:.1f}°, roulis {:.1f}°, champ {:.0f}°, verrouillage {:.2f}'.format(*map(math.degrees, vue[:3]), vue[3]))
+        dire('Clic : tangage {:.1f}°, roulis {:.1f}°, champ {:.0f}°, regard {:.0f}°, verrouillage {:.2f}'.format(
+            *map(math.degrees, (*vue[:3], vue[5][2])), vue[3]))
         coins = placer(ECRANS[self.voiture][:4], forme, *vue)
         if self.reglage:
             cx, cy = projeter(homographie(CIBLES, coins), 0.5, 0.5)
@@ -307,7 +355,8 @@ def traiter(toucher, ligne, ms):
         except ValueError:
             return None
         if w > 0 and h > 0:
-            # shortcut: the lean is read when the click gets here, 0.1 s after it; keep the last ones if clicks miss on bumps
+            # shortcut: lean and head are read when the click gets here, up to 0.1 s after it; keep the last ones if clicks miss on
+            # bumps, or while the head is still turning
             try:
                 toucher.clic(x / w, y / h, w / h, ms)
             except (OSError, ArithmeticError, TypeError) as e:  # a view the screen is not in
@@ -331,10 +380,11 @@ class Journal:
     """(time, text) for the '[ECP>] …' lines of the game's newest log, as it grows, and for 'retour' when the
     game's window gets the foreground back. The game writes its log 4 KB at a time: ecp.js and ecp-hud.js follow
     each line with 4 KB of filler, but the game's own lines have none and can wait there until the next click,
-    hence the game's own time of each line."""
+    hence the game's own time of each line. cameras: where the game's CameraManager is in its memory (one per track), for regard."""
 
     def __init__(self, dossier):
         self.dossier, self.nom, self.pos, self.reste, self.vu, self.debut = dossier, None, 0, b'', -9.0, True
+        self.cameras = 0
 
     def lire(self):
         """New lines, oldest first. What the log held before this app started only gives the car."""
@@ -346,7 +396,7 @@ class Journal:
             except OSError:
                 dernier = None
             if dernier and dernier.name != self.nom:
-                self.nom, self.pos, self.reste = dernier.name, 0, b''
+                self.nom, self.pos, self.reste, self.cameras = dernier.name, 0, b'', 0
         if not self.nom:
             return []
         try:
@@ -366,6 +416,8 @@ class Journal:
                 out.append((quand(l), l.split(b'[ECP>] ', 1)[1].decode('utf-8', 'replace').strip()))
             elif b'Exiting occluded state' in l:
                 out.append((quand(l), 'retour'))
+            elif b'CameraManager ctor (0x' in l:
+                self.cameras = int(l.split(b'ctor (')[1].split(b')')[0], 16)
         return [c for c in out if c[1].startswith('car ')][-1:] if avant else out
 
 
@@ -475,7 +527,8 @@ def accorder(vu, ordres, arret):
 
 def suivre(dossier, journaux, arret):
     """The screen's side, every 50 ms: the clicks of the game's log, and what the player's side last said."""
-    journal, toucher = Journal(journaux), Toucher(dossier / 'calibrage.json', lambda v: camera(journaux.parent, v))
+    journal = Journal(journaux)
+    toucher = Toucher(dossier / 'calibrage.json', lambda v: camera(journaux.parent, v, jeu_ouvert(), journal.cameras))
     vu, ordres, niveaux = {'etat': {}, 'arts': [], 'joueur': None, 'vol': None}, queue.SimpleQueue(), queue.SimpleQueue()
     lecteur = threading.Thread(target=lambda: asyncio.run(ecouter(dossier, vu, ordres, arret)), daemon=True)
     lecteur.start()

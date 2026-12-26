@@ -35,7 +35,7 @@ class Processus(ctypes.Structure):  # PROCESSENTRY32W
 
 
 def game_running(nom='AssettoCorsaEVO.exe'):
-    """Windows' own list of processes: a few ms, when running tasklist takes 0.2 s."""
+    """The game's process number, 0 when it is closed, in Windows' own list: a few ms, when running tasklist takes 0.2 s."""
     k = ctypes.WinDLL('kernel32')
     k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
     k.Process32FirstW.argtypes = k.Process32NextW.argtypes = wintypes.HANDLE, ctypes.POINTER(Processus)
@@ -45,7 +45,7 @@ def game_running(nom='AssettoCorsaEVO.exe'):
         ok = k.Process32FirstW(liste, p)
         while ok and p.nom.lower() != nom.lower():
             ok = k.Process32NextW(liste, p)
-        return bool(ok)
+        return p.pid if ok else 0
     finally:
         k.CloseHandle(liste)
 
