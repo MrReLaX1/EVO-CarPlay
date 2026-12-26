@@ -8,6 +8,10 @@
 
 [Français](#français) | [English](#english)
 
+> Cette page décrit la version 3.2. La dernière est la [4.0](https://github.com/MrReLaX1/EVO-CarPlay/tree/4.0).
+>
+> This page is about version 3.2. The latest one is [4.0](https://github.com/MrReLaX1/EVO-CarPlay/tree/4.0).
+
 <p align="center">
   <img src="images/apercu.png" width="100%" alt="EVO-CarPlay sur trois écrans de voiture : la carte, l’accueil et un écran vertical">
 </p>
