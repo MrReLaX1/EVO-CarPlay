@@ -77,10 +77,12 @@ with tempfile.TemporaryDirectory() as d:
         e.ecrire(d, f'm-{n}.json', '{}')
     for a in ('old', 'prev', 'cur'):
         e.ecrire(d, f'art-{a}.txt', 'data:')
+    for a in (1, 2):
+        e.ecrire(d, f'noms-{a}.txt', '{}')
     e.ecrire(d, 'calibrage.json', '{}')
-    e.nettoyer(d, t, ['prev', 'cur'])
+    e.nettoyer(d, t, ['prev', 'cur', '2'])
     left = sorted(p.name for p in d.iterdir())
-    want = sorted([f'm-{n}.json' for n in range(t - e.GARDE, t + 1)] + ['art-cur.txt', 'art-prev.txt', 'calibrage.json'])
+    want = sorted([f'm-{n}.json' for n in range(t - e.GARDE, t + 1)] + ['art-cur.txt', 'art-prev.txt', 'calibrage.json', 'noms-2.txt'])
     assert left == want, left
     e.nettoyer(d, t + e.GARDE + 1)  # start and stop: everything goes but the touch set-up
     assert [p.name for p in d.iterdir()] == ['calibrage.json']
@@ -148,11 +150,11 @@ gestion, G = objet(b'.?AVCameraManager@@')
 struct.pack_into('<Q', mode, 0x28, a)
 struct.pack_into('<Q', gestion, 0x28, m)
 struct.pack_into('<f16x3f32xf', cockpit, 0x3c, -35, 0.01, -0.02, 0.03, 0)  # the look keys
-tourne, tete = e.regard(os.getpid(), G)
-assert tourne == -35 and close(tete, (0.01, -0.02, 0.03), 1e-6), (tourne, tete)
+nom, tourne, tete = e.regard(os.getpid(), G)
+assert nom == 'CockpitCamera' and tourne == -35 and close(tete, (0.01, -0.02, 0.03), 1e-6), (tourne, tete)
 struct.pack_into('<f', cockpit, 0x3c, 0)
 struct.pack_into('<f', cockpit, 0x7c, 12.5)  # « regarder avec le volant »
-assert e.regard(os.getpid(), G)[0] == 12.5
+assert e.regard(os.getpid(), G)[1] == 12.5
 autre, x = objet(b'.?AVBonnetCamera@@')
 
 
@@ -164,9 +166,13 @@ def illisible(pid, adresse):
 
 
 assert illisible(0, G) and illisible(True, G) and illisible(os.getpid(), 0) and illisible(os.getpid(), G + 8)
-struct.pack_into('<Q', mode, 0x28, x)  # the bonnet's camera in use
-assert illisible(os.getpid(), G)
+struct.pack_into('<Q', mode, 0x28, x)  # the bonnet's camera in use: no head there
+assert e.regard(os.getpid(), G) == ('BonnetCamera', 0, [0, 0, 0])
 struct.pack_into('<Q', mode, 0x28, a)
+salon, s = objet(b'.?AVCameraOrbit@@')
+struct.pack_into('<Q', gestion, 0x28, s)  # in the menus: nobody drives
+assert illisible(os.getpid(), G)
+struct.pack_into('<Q', gestion, 0x28, m)
 for faux in (500, math.nan):  # not an angle: the game's objects are no longer made that way
     struct.pack_into('<f', cockpit, 0x3c, faux)
     assert illisible(os.getpid(), G), faux
@@ -261,6 +267,16 @@ with tempfile.TemporaryDirectory() as d:
     # 20/12: the other cars, sent by the HUD once a second, reach the screen as they came while they keep coming
     assert e.traiter(t, 'autos 10,-20,90 -5,7,180', 30000) is None
     assert t.etat(32000)['autos'] == '10,-20,90 -5,7,180' and 'autos' not in t.etat(32600)
+    # 26/12: the players' names by car number: new, changed hands, gone (one without a name is no news), all over again with a new HUD
+    e.traiter(t, 'noms 7,L%C3%A9a_GT 12,a%2Cb%20c 40,', 33000)
+    assert t.noms == {'7': 'Léa_GT', '12': 'a,b c'}, t.noms
+    e.traiter(t, 'noms 7, 12,Nico', 34000)
+    assert t.noms == {'12': 'Nico'}, t.noms
+    e.traiter(t, 'noms', 35000)
+    assert t.noms == {}
+    assert not t.habitacle and e.traiter(t, 'son voiture', 36000) is None and t.habitacle
+    e.traiter(t, 'son normal', 37000)
+    assert not t.habitacle
 
 # the game's log: what it held before the start only gives the car; a line being written waits
 with tempfile.TemporaryDirectory() as d:
@@ -269,13 +285,15 @@ with tempfile.TemporaryDirectory() as d:
     old.write_bytes(b'[t] [gameface] [info] [ECP>] car old_car\n')
     cur.write_bytes(b'[t] [gameplay] [info] CameraManager ctor (0x280ce847f50)\n[t] [gameplay] [info] CameraManager dtor (0x280ce847f50)\n'
                     b'[t] [gameplay] [info] CameraManager ctor (0x280d94e5ae0)\n[t] [gameplay] [info] CameraManager init\n'
+                    b'[t] [gameface] [info] [ECP>] noms\n[t] [gameface] [info] [ECP>] noms 7,Nico\n'
+                    b'[t] [gameface] [info] [ECP>] son normal\n[t] [gameface] [info] [ECP>] son voiture\n'
                     b'[t] [gameface] [info] [ECP>] car ks_a \n[t] [gameface] [info] [ECP>] clic 1 2 3 4\n'
                     b'[t] [ui] [info] Entering occluded state (isMinimized=false isForeground=false)\n'
                     b'[t] [gameface] [info] [ECP-] ......\n[t] [gameface] [info] [ECP>] car ks_x\n')
     os.utime(old, (1, 1))
     j = e.Journal(d)
     textes = lambda: [c for _, c in j.lire()]
-    assert textes() == ['car ks_x'] and j.cameras == 0x280d94e5ae0, 'before'
+    assert textes() == ['car ks_x', 'son voiture', 'noms', 'noms 7,Nico'] and j.cameras == 0x280d94e5ae0, 'before'
     with open(cur, 'ab') as w:
         w.write(b'[t] [gameface] [info] [ECP>] clic 5 6 7 8\n[t] [gameface] [info] [ECP>] media tog')
     assert textes() == ['clic 5 6 7 8']
@@ -297,6 +315,92 @@ with tempfile.TemporaryDirectory() as d:
     assert j.lire() == [(None, 'car ks_y'), (None, 'clic 1 1 2 2')] and j.cameras == 0  # a new run of the game: everything counts
 
 
+
+# « Son : Voiture »: the sound's own process, the game's child, told who plays; closed when turned off; one on its own for a player left low
+class Moteur:
+    tous = []
+
+    def __init__(self, commande, parent=None, **k):
+        if parent and parent == Moteur.refuse:
+            raise OSError('refused')
+        self.commande, self.parent, self.dit, self.fini, self.stdin, self.stdout = commande, parent, [], None, self, ['Son : essai\n']
+        self.tous.append(self)
+
+    refuse = None
+
+    def write(self, ligne):
+        self.dit.append(json.loads(ligne))
+
+    def flush(self):
+        pass
+
+    def close(self):
+        self.fini = 0
+
+    def poll(self):
+        return self.fini
+
+    def wait(self, s):
+        return self.fini
+
+
+with tempfile.TemporaryDirectory() as d:
+    marque, arret, tenu = Path(d) / 'son.txt', threading.Event(), SimpleNamespace(habitacle=False)
+    garde = e.subprocess, e.Enfant, e.jeu_ouvert
+    e.subprocess, e.Enfant = SimpleNamespace(Popen=Moteur, PIPE=-1, CREATE_NO_WINDOW=0, TimeoutExpired=TimeoutError), Moteur
+    e.jeu_ouvert, e.REPOS = lambda: jeu, 1.5
+    jeu = 42
+    vu = {'joueur': 'Spotify'}
+    fil = threading.Thread(target=e.enceintes, args=(tenu, SimpleNamespace(cameras=5), vu, marque, arret), daemon=True)
+    fil.start()
+
+    def attendre(test):
+        fin = time.monotonic() + 8
+        while not test():
+            assert time.monotonic() < fin, [(m.parent, m.dit, m.fini) for m in Moteur.tous]
+            time.sleep(.02)
+
+    def suivant(n, parent, joueur='Spotify'):
+        """The nth process, once it has its orders."""
+        attendre(lambda: len(Moteur.tous) == n and Moteur.tous[-1].dit)
+        m = Moteur.tous[-1]
+        assert m.commande[1].endswith('habitacle.py') and m.parent == parent and m.fini is None
+        assert m.dit == [{'joueur': joueur, 'jeu': int(tenu.habitacle and jeu), 'cameras': 5}], m.dit
+        return m
+    time.sleep(.5)
+    assert not Moteur.tous
+    tenu.habitacle = True
+    m1 = suivant(1, 42)
+    vu['joueur'] = None
+    attendre(lambda: len(m1.dit) == 2)
+    assert m1.dit[1]['joueur'] is None and m1.fini is None
+    tenu.habitacle = False
+    attendre(lambda: m1.fini == 0)
+    marque.write_text('Spotify')  # left low by a run cut short
+    m2 = suivant(2, None, None)
+    vu['joueur'], tenu.habitacle = 'Spotify', True  # it is put right first, then the game's child takes over
+    attendre(lambda: len(m2.dit) == 2)
+    time.sleep(.5)
+    assert len(Moteur.tous) == 2 and m2.fini is None and m2.dit[-1]['joueur'] is None, m2.dit
+    marque.unlink()
+    m3 = suivant(3, 42)
+    assert m2.fini == 0
+    Moteur.refuse = jeu = 43  # another run of the game, that won't have it: on its own, and the car has its music all the same
+    suivant(4, None)
+    assert m3.fini == 0
+    jeu = 44
+    m5, t0 = suivant(5, 44), time.monotonic()
+    m5.fini = 1  # it can't live there: not started again at once, then on its own
+    suivant(6, None)
+    assert time.monotonic() - t0 > 1.5
+    jeu = 45
+    m7 = suivant(7, 45)
+    marque.write_text('Spotify')  # the player goes away low, then the app: one on its own waits for it
+    arret.set()
+    fil.join(8)
+    m8 = Moteur.tous[-1]
+    assert not fil.is_alive() and m7.fini == 0 and len(Moteur.tous) == 8 and m8.parent is None and m8.fini is None
+    e.subprocess, e.Enfant, e.jeu_ouvert = garde
 
 # 21/12: a player that takes a second to answer holds no click back, and gets the screen's orders; a late cover comes through.
 # 26/12: a cover that never comes holds neither the next title nor the orders back
@@ -378,6 +482,12 @@ with tempfile.TemporaryDirectory() as d:
         raise AssertionError(f'nothing in 8 s, {lent.lus} covers read, orders {lent.ordres}')
 
     attendre(lambda v: v.get('title') == 'T')
+    listes = []  # the players' names: a new file each time they change
+    for ligne, noms in ((b'noms 7,L%C3%A9a', {'7': 'Léa'}), (b'noms 8,Nico', {'7': 'Léa', '8': 'Nico'})):
+        with open(logs / 'log-1.txt', 'ab') as w:
+            w.write(b'[t] [ECP>] ' + ligne + b'\n')
+        listes.append(attendre(lambda v: v.get('noms') and v['noms'] not in listes)['noms'])
+        assert json.loads((d / f'noms-{listes[-1]}.txt').read_text(encoding='utf-8')) == noms
     retards = []
     for _ in range(5):
         t0 = time.time()

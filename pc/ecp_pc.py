@@ -11,7 +11,11 @@ click from its place in the car (ecrans.py), the seat, the angle of view, the ca
 turned (camera, regard, placer); a click on it is a tap the screen reads in m-<n>.json. Were it still a little off, one
 click on the target the screen shows (Réglages, Régler) moves it: calibrage.json in the same folder, one shift per car. The
 click that brings the game's window back to the front is no tap. The screen sends its own orders (play, next, volume...)
-through the log too, and the HUD the other cars of the open world, which the screen can't read itself.
+through the log too, and the HUD the other cars of the open world and their players' names, which the screen can't read
+itself (the names go in noms-<n>.txt, a new file each time they change).
+
+« Son : Voiture », on the screen, hands the player's sound to habitacle.py, a process of its own (enceintes), started as the game's child
+for whoever watches the game on Discord to hear it.
 
 Runs in its own console (Lancer EVO-CarPlay PC.bat) or inside EVO-CarPlay.exe (installateur\\evo_carplay.py), which
 calls tourner() in a thread and takes the messages through dire. One of the two at a time: two would play each tap twice.
@@ -20,7 +24,6 @@ usage: py -3.14 ecp_pc.py [folder] [log folder]   (Ctrl+C or closing the window 
 import asyncio
 import base64
 import contextlib
-import ctypes
 import datetime
 import hashlib
 import io
@@ -30,20 +33,24 @@ import mmap
 import os
 import queue
 import struct
+import subprocess
 import sys
 import threading
 import time
-from ctypes import wintypes
 from pathlib import Path
+from urllib.parse import unquote
 
 from PIL import Image
 
 from ecrans import ECRANS
+from enfant import Enfant
+from regard import regard
 
 DOSSIER = Path.home() / 'Saved Games' / 'ACE' / 'mods' / 'uiresources' / 'ecp'
 JOURNAUX = Path.home() / 'Saved Games' / 'ACE' / 'Logs'
 TRANCHE = 50  # ms between two m-*.json: a click reaches the screen in about 0.1 s
 GARDE = 50  # m-*.json left for the screen: 2.5 s
+REPOS = 5  # s before the sound's process, when it stops by itself, is started again
 UTC = datetime.timezone.utc
 # Spotify (Spotify.exe, or SpotifyAB.SpotifyMusic_… from the Store) and Apple Music (AppleInc.AppleMusicWin_…!App)
 SOURCES = {'spotify': 'Spotify', 'applemusic': 'Apple Music'}
@@ -85,12 +92,12 @@ def ecrire(dossier, nom, texte):
 
 
 def nettoyer(dossier, n, arts=()):
-    """Removes the m-*.json more than GARDE fifths of a second old and the covers not in arts."""
-    for f in list(dossier.glob('m-*.json')) + list(dossier.glob('art-*.txt')):
+    """Removes the m-*.json more than GARDE fifths of a second old, the covers and the lists of names not in arts."""
+    for f in [*dossier.glob('m-*.json'), *dossier.glob('art-*.txt'), *dossier.glob('noms-*.txt')]:
         if f.name.startswith('m-'):
             vieux = not f.stem[2:].isdigit() or int(f.stem[2:]) < n - GARDE
         else:
-            vieux = f.stem[4:] not in arts
+            vieux = f.stem.split('-', 1)[1] not in arts
         if vieux:
             try:
                 f.unlink()
@@ -230,41 +237,6 @@ def champs(b):
     return lu
 
 
-def regard(pid, gestion):
-    """The driver's head, beside the seat's own place: how far it is turned (degrees, to the left) by the look keys or with the
-    steering wheel, and how far it is thrown (metres) by the car. Only the game's memory has them: it is read, never written.
-    gestion: the address of the game's CameraManager, which its log gives. OSError when the cockpit's camera is not the one in use."""
-    k = ctypes.WinDLL('kernel32')
-    k.OpenProcess.restype, k.OpenProcess.argtypes = wintypes.HANDLE, (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
-    k.ReadProcessMemory.argtypes = wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p
-    k.CloseHandle.argtypes = wintypes.HANDLE,
-    jeu = k.OpenProcess(0x10, False, pid)  # PROCESS_VM_READ and nothing more
-
-    def lire(adresse, forme):
-        b = ctypes.create_string_buffer(struct.calcsize(forme))
-        if not k.ReadProcessMemory(jeu, adresse, b, len(b), None):
-            raise OSError('mémoire du jeu illisible')
-        return struct.unpack(forme, b)
-
-    def en_cours(objet, classe):
-        """What a manager uses now, if it is of that C++ class: names outlive the game's updates, places in memory don't."""
-        o, = lire(objet + 0x28, '<Q')
-        table, = lire(o, '<Q')
-        fiche, = lire(table - 8, '<Q')  # RTTICompleteObjectLocator: 4th, the type's place in the exe; 6th, its own
-        *_, genre, _, soi = lire(fiche, '<6I')
-        if lire(fiche - soi + genre + 16, f'{len(classe)}s')[0] != classe:
-            raise OSError('autre caméra')
-        return o
-    try:
-        cockpit = en_cours(en_cours(gestion, b'.?AVCameraDrivableManager@@\0'), b'.?AVCockpitCamera@@\0')
-        touches, *tete, volant = lire(cockpit + 0x3c, '<f16x3f32xf')
-    finally:
-        k.CloseHandle(jeu)
-    if not (abs(touches + volant) <= 180 and max(map(abs, tete)) < 1):
-        raise OSError('caméra du jeu changée')
-    return touches + volant, tete
-
-
 def camera(ace, voiture, pid=0, gestion=0, page='Local\\acevo_pmf_physics'):
     """What placer needs after forme, angles in radians: the car's pitch (nose up) and roll (right side down), in the memory page
     the game keeps for outside apps; the cockpit's vertical angle of view, « Verrouillage horizon », the driver's eye and the
@@ -287,17 +259,18 @@ def camera(ace, voiture, pid=0, gestion=0, page='Local\\acevo_pmf_physics'):
                 oeil, angles = ([dict(champs(b)).get(i, 0.0) for i in (1, 2, 3)] for b in (places[0], vises[0]))
     tourne, tete = 0.0, (0, 0, 0)
     with illisible:
-        tourne, tete = regard(pid, gestion)
+        _, tourne, tete = regard(pid, gestion)
     return (tangage, roulis, math.radians(champ), verrou, tuple(a + b for a, b in zip(oeil, tete)),
             [math.radians(a) for a in (*angles[:2], tourne)])
 
 
 class Toucher:
-    """The taps on the car's screen, and the other cars the HUD last saw. camera(car): what placer needs to know."""
+    """The taps on the car's screen, the other cars the HUD last saw and their players' names, « Son : Voiture ». camera(car): what
+    placer needs to know."""
 
     def __init__(self, fichier, camera):
         self.fichier, self.camera, self.voiture, self.reglage, self.taps, self.dernier = fichier, camera, '', False, [], -1000
-        self.autos = (-10000, '')
+        self.autos, self.noms, self.habitacle = (-10000, ''), {}, False
         try:  # [x, y] per car, in fractions of the view's height; four corners = the set-up of before, by hand: no use any more
             self.decalages = {k: v for k, v in json.loads(fichier.read_text(encoding='utf-8')).items() if len(v) == 2}
         except (OSError, ValueError):
@@ -365,6 +338,15 @@ def traiter(toucher, ligne, ms):
         return reste
     elif mot == 'autos':  # 'number,x,y,heading …': handed to the screen as it is
         toucher.autos = (ms, reste)
+    elif mot == 'son':
+        toucher.habitacle = reste == 'voiture'
+    elif mot == 'noms':  # 'number,name …', encoded as in an address, no name for a player who left; nothing at all: a new HUD
+        if not reste:
+            toucher.noms = {}
+        for n, _, nom in (k.partition(',') for k in reste.split()):
+            toucher.noms.pop(n, None)
+            if nom:
+                toucher.noms[n] = unquote(nom)
     return None
 
 
@@ -387,7 +369,7 @@ class Journal:
         self.cameras = 0
 
     def lire(self):
-        """New lines, oldest first. What the log held before this app started only gives the car."""
+        """New lines, oldest first. What the log held before this app started only gives the car, its « Son » and the players' names."""
         avant, self.debut = self.debut, False
         if time.monotonic() - self.vu > 2:  # each run of the game starts a new log
             self.vu = time.monotonic()
@@ -418,7 +400,9 @@ class Journal:
                 out.append((quand(l), 'retour'))
             elif b'CameraManager ctor (0x' in l:
                 self.cameras = int(l.split(b'ctor (')[1].split(b')')[0], 16)
-        return [c for c in out if c[1].startswith('car ')][-1:] if avant else out
+        if avant:
+            out = [c for m in ('car ', 'son ') for c in [c for c in out if c[1].startswith(m)][-1:]] + [c for c in out if c[1].startswith('noms')]
+        return out
 
 
 async def ecouter(dossier, vu, ordres, arret):
@@ -525,6 +509,57 @@ def accorder(vu, ordres, arret):
             dire(f'Volume : {x!r}')
 
 
+def enceintes(toucher, journal, vu, marque, arret):
+    """The sound's side: habitacle.py at work while « Son : Voiture » is on and the game runs, and for as long as marque stands: a player
+    left low by a run cut short, to be put right."""
+    moteur, env = [sys.executable, str(Path(__file__).with_name('habitacle.py')), str(marque)], dict(os.environ)
+    if getattr(sys, 'frozen', False):  # EVO-CarPlay.exe again (evo_carplay.main)
+        moteur[1], env['PYINSTALLER_RESET_ENVIRONMENT'] = '--son', '1'
+    p, pour, refus, dit, debut, apres = None, 0, 0, '', 0, 0  # pour: the game p was started for; refus: one it can't live in
+
+    def lancer(jeu):
+        """In the game when it runs, its sound going out with the game's. Else, or if the game won't have it, on its own and with its own
+        files (env): it may outlive this one."""
+        if jeu and jeu != refus:
+            try:
+                return Enfant(moteur, jeu)
+            except OSError as e:
+                dire(f'Son : pas dans celui du jeu ({e})')
+        return subprocess.Popen(moteur, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', env=env,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def relayer(sortie):
+        for ligne in sortie:
+            dire(ligne.strip())
+
+    def fermer():
+        with contextlib.suppress(OSError):
+            p.stdin.close()
+        with contextlib.suppress(subprocess.TimeoutExpired):  # it stays, on purpose, when the player went away low
+            p.wait(3)
+    while not arret.wait(0.2):
+        jeu, reste = toucher.habitacle and jeu_ouvert(), marque.exists()
+        if p and p.poll() is not None:  # it stopped by itself: not started again at once, nor in that game if it hardly lived there
+            refus, apres = pour if time.monotonic() - debut < REPOS else refus, time.monotonic() + REPOS
+            p = None
+        if p and not reste and not (jeu and jeu == pour):
+            fermer()
+            p = None
+        if (jeu or reste) and not p and time.monotonic() > apres:
+            p, pour, debut, dit = lancer(jeu), jeu, time.monotonic(), ''
+            threading.Thread(target=relayer, args=(p.stdout,), daemon=True).start()
+        ordre = json.dumps({'joueur': vu['joueur'] if jeu and jeu == pour else None, 'jeu': int(jeu), 'cameras': journal.cameras})
+        if p and ordre != dit:
+            with contextlib.suppress(OSError):
+                p.stdin.write(ordre + '\n')
+                p.stdin.flush()
+            dit = ordre
+    if p:
+        fermer()
+    if marque.exists() and (not p or p.poll() is not None):  # the game's child does not wait for the player's return: this one will
+        lancer(0)
+
+
 def suivre(dossier, journaux, arret):
     """The screen's side, every 50 ms: the clicks of the game's log, and what the player's side last said."""
     journal = Journal(journaux)
@@ -533,6 +568,9 @@ def suivre(dossier, journaux, arret):
     lecteur = threading.Thread(target=lambda: asyncio.run(ecouter(dossier, vu, ordres, arret)), daemon=True)
     lecteur.start()
     threading.Thread(target=accorder, args=(vu, niveaux, arret), daemon=True).start()
+    son = threading.Thread(target=enceintes, args=(toucher, journal, vu, dossier / 'son.txt', arret), daemon=True)
+    son.start()
+    noms, listes = {}, []
     while lecteur.is_alive() and not arret.is_set():
         ms = int(time.time() * 1000)
         n = ms // TRANCHE
@@ -545,14 +583,20 @@ def suivre(dossier, journaux, arret):
             e = {**vu['etat'], **toucher.etat(ms)}
             if vu['etat'] and vu['vol'] is not None:
                 e['vol'] = vu['vol']
+            if toucher.noms != noms:  # the one before may still be on its way to the screen
+                noms, listes = dict(toucher.noms), (listes + [str(n)])[-2:]
+                ecrire(dossier, f'noms-{n}.txt', json.dumps(noms, ensure_ascii=False))
+            if listes:
+                e['noms'] = listes[-1]
             ecrire(dossier, f'm-{n}.json', json.dumps(e, ensure_ascii=False))
             if lent or n % 5 == 0:
-                nettoyer(dossier, n, vu['arts'])
+                nettoyer(dossier, n, vu['arts'] + listes)
         except OSError as x:
             dire(f'Écriture impossible : {x}')
         time.sleep(0.5 if lent else max(0.01, (n + 1) * TRANCHE / 1000 + 0.005 - time.time()))
     arret.set()
     lecteur.join(2)
+    son.join(4)  # the player's sound is put back first
 
 
 def en_marche(dossier):

@@ -32,7 +32,7 @@ import installation as inst  # noqa: E402
 import maj  # noqa: E402
 
 NOM = 'EVO-CarPlay'
-VERSION = '3.2'  # its tag on GitHub: only a higher one is offered
+VERSION = '4.0'  # its tag on GitHub: only a higher one is offered
 EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
 # the dash, in units of 1/96 inch
@@ -237,6 +237,7 @@ class Fenetre:
         r.iconbitmap(default=str(ICI / 'icone.ico'))
         r.resizable(False, False)
         r.protocol('WM_DELETE_WINDOW', self.fermer)
+        r.protocol('WM_SAVE_YOURSELF', self.quitter)  # Windows is shutting down: the player's sound is put back first
         self.d = d = Dessins(r.winfo_fpixels('1i') / 96)
         p = d.px
         r.geometry(f'{p(LARGEUR)}x{p(HAUTEUR)}+{(r.winfo_screenwidth() - p(LARGEUR)) // 2}+{(r.winfo_screenheight() - p(HAUTEUR)) // 3}')
@@ -562,6 +563,9 @@ class Fenetre:
 
 
 def main():
+    if sys.argv[1:2] == ['--son']:  # started by the PC part: the sound's own process, no window
+        import habitacle
+        return habitacle.main(Path(sys.argv[2]), *map(int, sys.argv[3:]))
     k = ctypes.WinDLL('kernel32', use_last_error=True)
     if EXE:
         suite = sys.argv[1:2] == ['--suite']  # started by the version it replaces: that one has to be gone first

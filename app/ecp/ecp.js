@@ -46,8 +46,9 @@
   };
   var S = { style: window.ECP_STYLE || (keep('style') === 'b' ? 'b' : 'a'), app: window.ECP_APP || 'home', calib: false,
             mode: '', track: '', song: null, art: '', cot: null, poi: [], poiKey: '', route: '', way: [], at: 0, autos: '', cars: {},
+            names: {}, mates: JSON.parse(keep('mates') || '[]'), list: [], page: 0,
             zoom: Math.max(ZMIN, Math.min(ZMAX, Math.round(+keep('zoom') || 0))),
-            light: Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS))), night: keep('night') || 'auto' };
+            light: Math.max(1, Math.min(LIGHTS, Math.round(+keep('light') || LIGHTS))), night: keep('night') || 'auto', sound: keep('sound') || 'normal' };
   var maps = [], runs = [];
   var log = function () { console.log.apply(console, ['[ECP]'].concat([].slice.call(arguments))); };
   // to the PC app, through the game's log as it grows: the game writes it 4 KB at a time and cuts lines
@@ -107,6 +108,8 @@
     target: '<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6" fill="currentColor"/>',
     plus: '<path d="M24 11 V37 M11 24 H37"/>',
     minus: '<path d="M11 24 H37"/>',
+    left: '<path d="M29 11 L16 24 L29 37"/>',
+    right: '<path d="M19 11 L32 24 L19 37"/>',
     quiet: '<path d="M9 19 H16 L25 11 V37 L16 29 H9 Z" fill="currentColor"/><path d="M32 19 Q35 24 32 29"/>',
     loud: '<path d="M5 19 H12 L21 11 V37 L12 29 H5 Z" fill="currentColor"/><path d="M28 19 Q31 24 28 29 M34 14 Q40 24 34 34"/>'
   };
@@ -155,9 +158,13 @@
   // out on all three (blue edged in white and yellow edged in black were lost on the roads, once small on the monitor)
   var ME = '<svg class="ic" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23.5" fill="#0a0a0a"/><circle cx="24" cy="24" r="20.5" fill="#fff"/>' +
     '<circle cx="24" cy="24" r="16.5" fill="#0a4dff"/><path d="M24 10 L34 35 L24 29.5 L14 35 Z" fill="#fff"/></svg>';
-  var OTHER = '<svg class="ic" viewBox="-2 -4 52 52" fill="none" stroke-linejoin="round">' + [['#0a0a0a', 14], ['#fff', 7]].map(function (e) {
-    return I.map.replace('fill="currentColor"', 'stroke="' + e[0] + '" stroke-width="' + e[1] + '"');
-  }).join('') + I.map.replace('currentColor', '#ff1f8f') + '</svg>';
+  var arrow = function (c) {
+    return '<svg class="ic" viewBox="-2 -4 52 52" fill="none" stroke-linejoin="round">' + [['#0a0a0a', 14], ['#fff', 7]].map(function (e) {
+      return I.map.replace('fill="currentColor"', 'stroke="' + e[0] + '" stroke-width="' + e[1] + '"');
+    }).join('') + I.map.replace('currentColor', c) + '</svg>';
+  };
+  var OTHER = arrow('#ff1f8f'), MATE = arrow('#ffd60a');
+  var isMate = function (name) { return S.mates.indexOf(name) >= 0; };
   // a point of interest's letter in the game's icon font (as its own map: anything else is the generic one)
   var GLYPH = { ParkingLot: 'a', TimeAttack: 'b', GasStation: 'c', CarGarage: 'f', SprintRace: 'g', Destination: 'h', Hotel: 'i',
                 Restaurant: 'j', Statue: 'k', Checkpoint: 'm', TimeAttack_Finish: '`', SprintRace_Finish: '`' };
@@ -179,11 +186,24 @@
   var settings = function () {
     var row = function (name, what) { return '<div class="sline row"><div class="slabel">' + name + '</div>' + what + '</div>'; };
     var pill = function (data, on, name) { return '<div class="pill row' + (on ? ' on' : '') + '" ' + data + '>' + name + '</div>'; };
+    var calib = pill('data-cmd="calib"', false, 'Régler'), who = pill('data-go="mates"', false, 'Choisir');
     return '<div class="settings col">' + row('Style', ['a', 'b'].map(function (s) {
       return '<div class="schoice row' + (S.style === s ? ' on' : '') + '" data-style="' + s + '"><div class="sprev">' + preview(s) + '</div><div class="sname">' + s.toUpperCase() + '</div></div>';
     }).join('')) + row('Luminosité', stepper('data-light="-1"', 'data-light="1"', S.light / LIGHTS * 100, ['minus', 'plus'])) +
       row('Mode nuit', [['auto', 'Auto'], ['on', 'Oui'], ['off', 'Non']].map(function (n) { return pill('data-night="' + n[0] + '"', S.night === n[0], n[1]); }).join('')) +
-      row('Toucher', pill('data-cmd="calib"', false, 'Régler')) + '</div>';
+      row('Son', [['normal', 'Normal'], ['voiture', 'Voiture']].map(function (n) { return pill('data-sound="' + n[0] + '"', S.sound === n[0], n[1]); }).join('')) +
+      (TALL ? row('Toucher', calib) + row('Potes', who) : row('Toucher', calib + '<div class="slabel next">Potes</div>' + who)) + '</div>';
+  };
+  // the players to pick one's mates from: a tap turns their arrow yellow, or pink again
+  var perPage = function () { return TALL || S.style === 'b' ? 8 : 10; };
+  var mates = function () {
+    var n = perPage(), pages = Math.ceil(S.list.length / n), here = Object.keys(S.names).map(function (k) { return S.names[k]; });
+    return '<div class="mates col"><div class="mhead row"><div class="zb" data-go="set">' + ic('left') + '</div><div class="sname">Potes</div><div class="sp"></div>' +
+      (pages > 1 ? '<div class="zb" data-page="-1">' + ic('left') + '</div><div class="mpage">' + (S.page + 1) + ' / ' + pages + '</div><div class="zb" data-page="1">' + ic('right') + '</div>' : '') +
+      '</div><div class="mgrid row">' + (S.list.slice(S.page * n, S.page * n + n).map(function (name) {
+        return '<div class="mate row' + (isMate(name) ? ' on' : '') + (here.indexOf(name) < 0 ? ' away' : '') + '" data-mate="' + esc(name) + '">' +
+          (isMate(name) ? MATE : OTHER) + '<div class="mname">' + esc(name) + '</div></div>';
+      }).join('') || '<div class="mname">Aucun autre joueur</div>') + '</div></div>';
   };
   // how much of the screen's light is held back: its brightness, and at night half of what is left. Auto: by the game's clock
   // while the sun is under some 11° (its open world is set on 15 August: down at 20:54, up at 6:21), the cockpit being dark
@@ -194,11 +214,13 @@
     return (1 - Math.max(0.2, (S.light + 1) / (LIGHTS + 1) * (night ? 0.5 : 1))).toFixed(2);
   };
 
+  var page = function () { return S.app === 'music' ? music() : S.app === 'set' ? settings() : mates(); };
+
   function renderA() {
     var dock = '<div class="dock col"><div class="clock"></div><div class="col">' + ['map', 'music'].map(function (a) {
       return '<div class="dicon' + (S.app === a ? ' on' : '') + '" data-go="' + a + '"><div class="dtile t-' + a + '">' + ic(a) + '</div></div>';
     }).join('') + '</div><div class="dhome' + (S.app === 'home' ? ' on' : '') + '" data-go="home">' + ic('home') + '</div></div>';
-    var main = S.app === 'map' ? mapv('withmini') + mini() + zoomer() : S.app === 'music' ? music() : S.app === 'set' ? settings()
+    var main = S.app === 'map' ? mapv('withmini') + mini() + zoomer() : S.app !== 'home' ? page()
       : '<div class="grid row">' + [['map', 'Carte'], ['music', 'Musique'], ['set', 'Réglages']].map(function (x) {
         return '<div class="app col" data-go="' + x[0] + '"><div class="aicon t-' + x[0] + '">' + ic(x[0]) + '</div><div class="alabel">' + x[1] + '</div></div>';
       }).join('') + '</div>';
@@ -207,7 +229,7 @@
   function renderB() {
     var btn = function (a) { return '<div class="nbtn' + (S.app === a ? ' on' : '') + '" data-go="' + a + '">' + ic(a, S.app === a ? ACC : '#e8eaed') + '</div>'; };
     var nav = '<div class="nav row">' + btn('home') + btn('map') + btn('music') + '<div class="sp"></div>' + btn('set') + '<div class="clock"></div></div>';
-    var main = S.app === 'map' ? mapv('withmini') + mini() + zoomer() : S.app === 'music' ? music() : S.app === 'set' ? settings()
+    var main = S.app === 'map' ? mapv('withmini') + mini() + zoomer() : S.app !== 'home' ? page()
       : '<div class="split row"><div class="card mapcard" data-go="map">' + mapv('') + '</div><div class="card media col"><div class="row">' + art('small') +
         '<div class="mtext">' + words() + '</div></div>' + prog() + ctrls() + '</div></div>';
     return '<div class="B fill col"><div class="main">' + main + '</div>' + nav + '</div>';
@@ -355,7 +377,13 @@
     for (var id in S.cars) {  // moved on every frame
       var k = where(S.cars[id], now), d = m.cars[n] || (m.cars[n] = m.cl.appendChild(document.createElement('div')));
       n++;
-      if (!d.firstChild) { d.className = 'car'; d.innerHTML = OTHER; }
+      var mate = isMate(S.names[id]);
+      if (d.mate !== mate) {
+        d.mate = mate;
+        d.className = 'car';
+        d.innerHTML = mate ? MATE : OTHER;
+        d.style.zIndex = mate ? 1 : 0;
+      }
       d.style.left = (k.x - m.ox) * P + 'px';
       d.style.top = (k.y - m.oy) * P + 'px';
       d.style.transform = 'rotate(' + k.h + 'deg)';
@@ -510,15 +538,21 @@
   // screen seen in perspective, which moves a little with the camera, is never exact)
   function tap(u, v) {
     var b = root.getBoundingClientRect(), x = b.left + u * b.width, y = b.top + v * b.height, hit = null, best = 9 * U;
-    qa('[data-go],[data-style],[data-cmd],[data-zoom],[data-light],[data-night]').forEach(function (e) {
+    qa('[data-go],[data-style],[data-cmd],[data-zoom],[data-light],[data-night],[data-sound],[data-mate],[data-page]').forEach(function (e) {
       var r = e.getBoundingClientRect();
       var dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), d = Math.sqrt(dx * dx + dy * dy);
       if (d <= best) { best = d; hit = e; }
     });
     var go = hit && hit.getAttribute('data-go'), style = hit && hit.getAttribute('data-style'), cmd = hit && hit.getAttribute('data-cmd');
     var zoom = hit && hit.getAttribute('data-zoom'), light = hit && hit.getAttribute('data-light'), night = hit && hit.getAttribute('data-night');
-    log('tap', u.toFixed(3), v.toFixed(3), go || style || cmd || (zoom ? 'zoom ' + zoom : light ? 'light ' + light : night ? 'night ' + night : '-'));
+    var mate = hit && hit.getAttribute('data-mate'), turned = hit && hit.getAttribute('data-page');
+    var sound = hit && hit.getAttribute('data-sound');
+    log('tap', u.toFixed(3), v.toFixed(3), go || style || cmd || (zoom ? 'zoom ' + zoom : light ? 'light ' + light : night ? 'night ' + night : sound ? 'sound ' + sound : mate ? 'mate' : turned ? 'page ' + turned : '-'));
     if (go) S.app = go;
+    if (go === 'mates') {
+      S.list = players();
+      S.page = 0;
+    }
     if (style) {
       S.style = style;
       keep('style', style);
@@ -536,7 +570,21 @@
       S.night = night;
       keep('night', night);
     }
-    if (go || style || light || night) render();
+    if (sound) {  // the PC app plays the song, through the car's doors or as it is
+      S.sound = sound;
+      keep('sound', sound);
+      send('son ' + sound);
+    }
+    if (mate) {
+      if (isMate(mate)) S.mates.splice(S.mates.indexOf(mate), 1);
+      else S.mates.push(mate);
+      keep('mates', JSON.stringify(S.mates));
+    }
+    if (turned) {  // past the last one, the first again
+      var pages = Math.ceil(S.list.length / perPage());
+      S.page = (S.page + +turned + pages) % pages;
+    }
+    if (go || style || light || night || sound || mate || turned) render();
     var ring = document.createElement('div');
     ring.className = 'ring';
     ring.style.left = u * 100 + '%';
@@ -588,6 +636,35 @@
     });
     S.cars = cars;
   }
+  // the players' names by the number of their car, in a file of their own: another one each time they change
+  var namesId = '';
+  function setNames(id) {
+    id = id || '';
+    if (id === namesId) return;
+    namesId = id;
+    S.names = id ? S.names : {};
+    if (id) read('noms-' + id + '.txt', function (t) {
+      if (namesId !== id) return;
+      try { S.names = JSON.parse(t); } catch (e) {}
+      if (S.app === 'mates' && !S.list.length) {
+        S.list = players();
+        render();
+      }
+    });
+  }
+  // everyone's name, one's mates first (even away), then the nearest, then by letter. Made when the page opens and left as it
+  // is until it opens again: nobody moves under the finger
+  function players() {
+    var c = car() || {}, now = Date.now(), far = {}, out = S.mates.slice();
+    for (var id in S.names) {
+      var name = S.names[id], k = S.cars[id] && where(S.cars[id], now), d = k ? Math.abs(k.x - c.coord_x) + Math.abs(k.y - c.coord_y) : 1e9;
+      far[name] = Math.min(d, far[name] || 1e9);
+      if (out.indexOf(name) < 0) out.push(name);
+    }
+    return out.sort(function (a, b) {
+      return isMate(b) - isMate(a) || (far[a] || 1e9) - (far[b] || 1e9) || (a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+    });
+  }
   setInterval(function () {
     var n = Math.floor(Date.now() / SLOT) - 1;  // the last one the PC app has finished
     if (n === last) return;
@@ -602,6 +679,7 @@
           setSong(null);
           setCalib(false);
           setAutos('');
+          setNames('');
         }
         if (miss >= MISS) idle = 2000 / SLOT - 1;
         return;
@@ -618,6 +696,7 @@
       setCalib(!!v.calib);
       setSong(v.title ? v : null);
       setAutos(v.autos);
+      setNames(v.noms);
     });
   }, SLOT / 2);
 
@@ -649,4 +728,5 @@
   log('start', CAR, R.join(','), 'u=' + U.toFixed(2));
   render();
   send('car ' + CAR);  // the PC app keeps one touch set-up per car
+  send('son ' + S.sound);
 })();

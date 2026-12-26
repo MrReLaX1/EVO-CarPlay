@@ -8,8 +8,8 @@ projet = Path(SPECPATH).parent
 version = re.search(r"^VERSION = '([\d.]+)'", (projet / 'installateur' / 'evo_carplay.py').read_text(encoding='utf-8'), re.M).group(1)
 chiffres = (*map(int, version.split('.')), 0, 0, 0)[:4]
 a = Analysis(['evo_carplay.py'], pathex=[str(projet / 'pc'), str(projet / 'outils')],
-             datas=[(str(projet / 'app' / 'ecp'), 'app/ecp'), ('icone.ico', '.'), ('marque.png', '.')],
-             excludes=['numpy', 'ssl', '_ssl', '_hashlib', 'PIL._avif'])
+             datas=[(str(projet / 'app' / 'ecp'), 'app/ecp'), ('icone.ico', '.'), ('marque.png', '.'), (str(projet / 'pc' / 'habitacle.npz'), '.')],
+             excludes=['ssl', '_ssl', '_hashlib', 'PIL._avif'])
 # it unpacks itself at each start: 750 small files of time zones and translations made it a second longer
 a.datas = [d for d in a.datas if not Path(d[0]).as_posix().startswith(('_tcl_data/tzdata', '_tcl_data/msgs', '_tk_data/msgs', '_tk_data/images'))]
 EXE(PYZ(a.pure), a.scripts, a.binaries, a.datas, name='EVO-CarPlay', console=False, upx=False, icon='icone.ico',

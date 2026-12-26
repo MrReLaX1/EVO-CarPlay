@@ -114,8 +114,9 @@
 
 /* settings */
 #ecp .settings { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }
-#ecp .sline { width: calc(var(--u) * 124); height: calc(var(--u) * 15.5); }
-#ecp .slabel { width: calc(var(--u) * 46); font-size: calc(var(--u) * 5.4); opacity: .7; }
+#ecp .sline { width: calc(var(--u) * 124); height: calc(var(--u) * 12.8); }
+#ecp .slabel { flex: none; width: calc(var(--u) * 46); font-size: calc(var(--u) * 5.4); opacity: .7; }
+#ecp .slabel.next { width: auto; margin: 0 calc(var(--u) * 5) 0 calc(var(--u) * 7); }
 #ecp .schoice { padding: calc(var(--u) * .8); margin-right: calc(var(--u) * 5); border-radius: calc(var(--u) * 2.6);
                 border: calc(var(--u) * .6) solid transparent; }
 #ecp .sprev { position: relative; width: calc(var(--u) * 22); height: calc(var(--u) * 10.4); border-radius: calc(var(--u) * 1.6);
@@ -124,6 +125,20 @@
 #ecp .sname { font-size: calc(var(--u) * 5.4); font-weight: 700; margin: 0 calc(var(--u) * 2) 0 calc(var(--u) * 2.4); }
 #ecp .pill { height: calc(var(--u) * 11); padding: 0 calc(var(--u) * 5); margin-right: calc(var(--u) * 2.5); border-radius: calc(var(--u) * 5.5);
              background: rgba(255, 255, 255, .14); font-size: calc(var(--u) * 5); font-weight: 500; }
+/* the players, to pick one's mates from */
+#ecp .mates { position: absolute; left: calc(var(--u) * 5); right: calc(var(--u) * 5); top: 0; bottom: 0; }
+#ecp .mhead { height: calc(var(--u) * 14); }
+#ecp .mhead .zb { margin: 0; background: rgba(255, 255, 255, .14); }
+#ecp .mhead .sname { margin: 0 0 0 calc(var(--u) * 4); }
+#ecp .mpage { width: calc(var(--u) * 24); font-size: calc(var(--u) * 5); text-align: center; opacity: .7; }
+#ecp .mgrid { flex-wrap: wrap; align-content: flex-start; }
+#ecp .mate { width: 49%; height: calc(var(--u) * 11.6); margin: 0 1% calc(var(--u) * 1) 0; border-radius: calc(var(--u) * 2.6);
+             background: rgba(255, 255, 255, .06); }
+#ecp .mate .ic { width: calc(var(--u) * 7.5); height: calc(var(--u) * 7.5); margin: 0 calc(var(--u) * 2.5); flex: none; }
+#ecp .mate.on { background: rgba(255, 214, 10, .2); }
+#ecp .mate.away { opacity: .5; }
+#ecp .mname { flex: 1; font-size: calc(var(--u) * 5); white-space: nowrap; overflow: hidden; }
+#ecp .mate.on .mname { font-weight: 700; }
 /* over everything: black, more or less see-through, for the brightness and the night */
 #ecp .shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; transition: opacity .6s; }
 
@@ -220,7 +235,9 @@
 #ecp[data-shape=tall] .music .stepper { width: 100%; justify-content: center; margin-top: calc(var(--u) * 4); }
 #ecp[data-shape=tall] .music .lbar { width: calc(var(--u) * 36); margin: 0 calc(var(--u) * 4); }
 #ecp[data-shape=tall] .music .cb { margin: 0 calc(var(--u) * 4); }
-#ecp[data-shape=tall] .sline { width: calc(var(--u) * 88); height: calc(var(--u) * 28); }
+#ecp[data-shape=tall] .sline { width: calc(var(--u) * 88); height: calc(var(--u) * 21); }
+#ecp[data-shape=tall] .mhead { height: calc(var(--u) * 18); }
+#ecp[data-shape=tall] .mate { width: 100%; height: calc(var(--u) * 12.5); margin-right: 0; }
 #ecp[data-shape=tall] .slabel { width: calc(var(--u) * 32); font-size: calc(var(--u) * 5); }
 #ecp[data-shape=tall] .sprev { width: calc(var(--u) * 14); height: calc(var(--u) * 21); }
 #ecp[data-shape=tall] .settings .lbar { width: calc(var(--u) * 24); margin: 0 calc(var(--u) * 3); }
