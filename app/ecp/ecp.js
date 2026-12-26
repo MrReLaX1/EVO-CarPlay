@@ -144,17 +144,19 @@
     return '<div class="mini col">' + art('small') + '<div class="mtext">' + words() + '</div><div class="cb" data-cmd="toggle">' + ic(playing() ? 'pause' : 'play') + '</div></div>';
   };
   var mapv = function (cls) {
-    return '<div class="mapv ' + cls + '"><div class="chart"></div><div class="tsq"></div><div class="arrow">' + pointer(S.style === 'a' ? '#0a84ff' : ACC, '#fff') + '</div></div>';
+    return '<div class="mapv ' + cls + '"><div class="chart"></div><div class="tsq"></div><div class="arrow">' + ME + '</div></div>';
   };
   // the map page's zoom buttons, in the open world only (a track's map shows it whole)
   var zoomer = function () {
     return S.mode !== 'freeroam' ? '' : '<div class="zoom col"><div class="zb" data-zoom="1">' + ic('plus') + '</div><div class="zb" data-zoom="-1">' + ic('minus') + '</div></div>';
   };
-  // a car of the open world: ours edged in white, to stand out on the route, another one in yellow with a dark edge
-  // (white, the game's own, was lost on the roads)
-  var pointer = function (fill, edge) {
-    return '<svg class="ic" viewBox="0 0 48 48" stroke="' + edge + '" stroke-width="4" stroke-linejoin="round">' + I.map.replace('currentColor', fill) + '</svg>';
-  };
+  // the cars of the open world, seen on white roads, dark fields and the red route: a black edge and a white one let them stand
+  // out on all three (blue edged in white and yellow edged in black were lost on the roads, once small on the monitor)
+  var ME = '<svg class="ic" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23.5" fill="#0a0a0a"/><circle cx="24" cy="24" r="20.5" fill="#fff"/>' +
+    '<circle cx="24" cy="24" r="16.5" fill="#0a4dff"/><path d="M24 10 L34 35 L24 29.5 L14 35 Z" fill="#fff"/></svg>';
+  var OTHER = '<svg class="ic" viewBox="-2 -4 52 52" fill="none" stroke-linejoin="round">' + [['#0a0a0a', 14], ['#fff', 7]].map(function (e) {
+    return I.map.replace('fill="currentColor"', 'stroke="' + e[0] + '" stroke-width="' + e[1] + '"');
+  }).join('') + I.map.replace('currentColor', '#ff1f8f') + '</svg>';
   // a point of interest's letter in the game's icon font (as its own map: anything else is the generic one)
   var GLYPH = { ParkingLot: 'a', TimeAttack: 'b', GasStation: 'c', CarGarage: 'f', SprintRace: 'g', Destination: 'h', Hotel: 'i',
                 Restaurant: 'j', Statue: 'k', Checkpoint: 'm', TimeAttack_Finish: '`', SprintRace_Finish: '`' };
@@ -182,9 +184,12 @@
       row('Mode nuit', [['auto', 'Auto'], ['on', 'Oui'], ['off', 'Non']].map(function (n) { return pill('data-night="' + n[0] + '"', S.night === n[0], n[1]); }).join('')) +
       row('Toucher', pill('data-cmd="calib"', false, 'Régler')) + '</div>';
   };
-  // how much of the screen's light is held back: its brightness, and at night (the car's lights on, in Auto) half of what is left
+  // how much of the screen's light is held back: its brightness, and at night half of what is left. Auto: by the game's clock
+  // while the sun is under some 11° (its open world is set on 15 August: down at 20:54, up at 6:21), the cockpit being dark
+  // well before the sky (seen at 19:47), or when the car's lights are on
   var shade = function () {
-    var night = S.night === 'on' || S.night === 'auto' && document.body.classList.contains('lights-on');
+    var c = car(), h = c && c.time_of_day_hours != null ? +c.time_of_day_hours + (c.time_of_day_minutes || 0) / 60 : 12;
+    var night = S.night === 'on' || S.night === 'auto' && (h >= 19.5 || h < 7.5 || document.body.classList.contains('lights-on'));
     return (1 - Math.max(0.2, (S.light + 1) / (LIGHTS + 1) * (night ? 0.5 : 1))).toFixed(2);
   };
 
@@ -349,7 +354,7 @@
     for (var id in S.cars) {  // moved on every frame
       var k = where(S.cars[id], now), d = m.cars[n] || (m.cars[n] = m.cl.appendChild(document.createElement('div')));
       n++;
-      if (!d.firstChild) { d.className = 'car'; d.innerHTML = pointer('#ffd60a', '#1b1b1b'); }
+      if (!d.firstChild) { d.className = 'car'; d.innerHTML = OTHER; }
       d.style.left = (k.x - m.ox) * P + 'px';
       d.style.top = (k.y - m.oy) * P + 'px';
       d.style.transform = 'rotate(' + k.h + 'deg)';

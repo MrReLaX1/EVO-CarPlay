@@ -48,9 +48,7 @@ SOURCES = {'spotify': 'Spotify', 'applemusic': 'Apple Music'}
 # the four points of each screen ecrans.py gives the place of, in fractions of its area
 CIBLES = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.85), (0.1, 0.85)]
 ORDRES = {'toggle': 'try_toggle_play_pause_async', 'next': 'try_skip_next_async', 'prev': 'try_skip_previous_async'}
-VOLUME = {'vol+': 0.1, 'vol-': -0.1}
-# the program each player's sound comes out of, in Windows' mixer
-SONS = {'Spotify': ('spotify.exe',), 'Apple Music': ('amplibraryagent.exe', 'applemusic.exe')}
+VOLUME = {'vol+': 0.1, 'vol-': -0.1}  # Spotify's slider goes by tenths
 
 
 def dire(texte):
@@ -371,16 +369,10 @@ class Journal:
         return [c for c in out if c[1].startswith('car ')][-1:] if avant else out
 
 
-def sons(joueur):
-    """That player's volume in Windows' mixer (ISimpleAudioVolume), one per sound it has open; none before it has played."""
-    from pycaw.pycaw import AudioUtilities  # here: it starts COM in the thread that imports it
-    return [s.SimpleAudioVolume for s in AudioUtilities.GetAllSessions() if s.Process and s.Process.name().lower() in SONS[joueur]]
-
-
 async def ecouter(dossier, vu, ordres, arret):
-    """The player's side: what it plays goes into vu ('etat' for the screen, 'arts' the covers in use), the screen's orders
-    (keys of ORDRES and VOLUME) come through the queue ordres. It has its own thread: a player can take a second to answer, over and
-    over just after a track change, and the clicks must not wait for it (21/12: four of them came 0.3 to 1 s late)."""
+    """The player's side: what it plays goes into vu ('etat' for the screen, 'joueur' its name, 'arts' the covers in use), the
+    screen's orders (keys of ORDRES) come through the queue ordres. It has its own thread: a player can take a second to answer,
+    over and over just after a track change, and the clicks must not wait for it (21/12: four of them came 0.3 to 1 s late)."""
     # winrt is in the user's Python 3.14 (user site): never run this with -I
     from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Gestion
     from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionPlaybackStatus as Statut
@@ -389,50 +381,58 @@ async def ecouter(dossier, vu, ordres, arret):
     def joue(s):
         return s.get_playback_info().playback_status == Statut.PLAYING
 
+    async def pochette(image):
+        flux = await image.open_read_async()
+        tampon = Buffer(flux.size)
+        await flux.read_async(tampon, flux.size, InputStreamOptions.READ_AHEAD)
+        return bytes(tampon)
+
     gestion = await Gestion.request_async()
-    morceau, art, e, s, o, vif, volumes, revoir = None, '', {}, None, None, 0, [], (None, 0)
+    morceau, art, essais, s, o, vif = None, '', 0, None, None, 0
+
+    async def regarder():
+        """The order first, then what plays."""
+        nonlocal morceau, art, essais, s
+        if s and o:
+            await getattr(s, ORDRES[o])()
+        courante = gestion.get_current_session()
+        s = choisir(gestion.get_sessions(), courante and courante.source_app_user_model_id, joue)
+        p = s and await s.try_get_media_properties_async()
+        if not (p and p.title):
+            vu.update(etat={}, joueur=None)
+            return
+
+        def montrer():
+            j, tl = joue(s), s.get_timeline_properties()
+            vu.update(joueur=source(s), etat=etat(p.title, p.artist, p.album_title, j, position(tl, j), tl.end_time.total_seconds(),
+                                                  art, int(time.time() * 1000)))
+        cle = (p.title, p.artist, p.album_title)
+        if cle != morceau:
+            morceau, art, essais = cle, '', 0
+            dire(f'{source(s)} : {p.title} — {p.artist}')
+        montrer()  # at once: the cover can take its time, or never come
+        if p.thumbnail and not art and essais < 20:  # some players hand the cover a moment after the title
+            essais += 1
+            try:
+                octets = await asyncio.wait_for(pochette(p.thumbnail), 2)
+            except TimeoutError:  # it never comes: this song goes without, and the orders don't wait for it again
+                octets, essais = b'', 20
+            if octets:
+                art = hashlib.sha1(octets).hexdigest()[:12]
+                if art not in vu['arts']:
+                    # named first: suivre removes the others; the one before may still be on its way to the screen
+                    vu['arts'] = (vu['arts'] + [art])[-2:]
+                    ecrire(dossier, f'art-{art}.txt', data_url(octets))
+                montrer()
+
     while not arret.is_set():
         try:
-            if s and o in ORDRES:
-                await getattr(s, ORDRES[o])()
-            e = {}
-            courante = gestion.get_current_session()
-            s = choisir(gestion.get_sessions(), courante and courante.source_app_user_model_id, joue)
-            p = s and await s.try_get_media_properties_async()
-            if p and p.title:
-                cle = (p.title, p.artist, p.album_title)
-                if cle != morceau:
-                    morceau, art = cle, ''
-                    dire(f'{source(s)} : {p.title} — {p.artist}')
-                if p.thumbnail and not art:  # some players hand the cover a moment after the title
-                    flux = await p.thumbnail.open_read_async()
-                    tampon = Buffer(flux.size)
-                    await flux.read_async(tampon, flux.size, InputStreamOptions.READ_AHEAD)
-                    octets = bytes(tampon)
-                    if octets:
-                        art = hashlib.sha1(octets).hexdigest()[:12]
-                        if art not in vu['arts']:
-                            # named first: suivre removes the others; the one before may still be on its way to the screen
-                            vu['arts'] = (vu['arts'] + [art])[-2:]
-                            ecrire(dossier, f'art-{art}.txt', data_url(octets))
-                j = joue(s)
-                tl = s.get_timeline_properties()
-                e = etat(p.title, p.artist, p.album_title, j, position(tl, j), tl.end_time.total_seconds(),
-                         art, int(time.time() * 1000))
-        except OSError:  # session closed between two reads
+            await asyncio.wait_for(regarder(), 5)
+        except TimeoutError:
+            dire('Le lecteur ne répond pas : redemandé.')
+            gestion, s = await Gestion.request_async(), None
+        except OSError:  # session closed between two reads: the next look tells
             pass
-        if e and jeu_ouvert():
-            try:
-                if revoir[0] != source(s) or time.monotonic() > revoir[1]:  # 30 ms to find it, nothing to read it again
-                    volumes, revoir = sons(source(s)), (source(s), time.monotonic() + 3)
-                for v in volumes:
-                    if o in VOLUME:
-                        v.SetMasterVolume(round(min(max(v.GetMasterVolume() + VOLUME[o], 0), 1), 2), None)
-                    e['vol'] = round(v.GetMasterVolume() * 100)
-            except Exception as x:  # COMError is no OSError: no sound card, or the player just closed
-                volumes, revoir = [], (source(s), time.monotonic() + 3)
-                dire(f'Volume : {x!r}')
-        vu['etat'] = e
         try:  # an order wakes it at once; the player then takes a moment: looked at every 50 ms for 0.6 s
             o = ordres.get(timeout=0.5 if not jeu_ouvert() else 0.05 if time.monotonic() < vif else 0.2)
             vif = time.monotonic() + 0.6
@@ -440,12 +440,46 @@ async def ecouter(dossier, vu, ordres, arret):
             o = None
 
 
+def accorder(vu, ordres, arret):
+    """The volume's side: the level of the player's own slider goes into vu['vol'] (None when it can't be reached), and the screen's
+    orders (keys of VOLUME) move it. In a thread of its own, never the player's: see son.py."""
+    import son
+    volume, joueur, revoir, voulu, limite = None, None, 0, None, 0
+    while not arret.is_set():
+        try:
+            o = ordres.get(timeout=0.3)
+        except queue.Empty:
+            o = None
+        try:
+            actuel = vu['joueur'] if jeu_ouvert() else None
+            if actuel != joueur or not volume and time.monotonic() > revoir:
+                joueur, revoir, voulu = actuel, time.monotonic() + 5, None
+                volume = actuel and son.trouver(actuel)
+            if not volume:
+                vu['vol'] = None
+                continue
+            lire, regler = volume
+            v = lire()
+            # a minimized Spotify follows up to a second later, and drops an order for the level it still shows: held for 2 s
+            if o:
+                voulu, limite = round(min(max((v if voulu is None else voulu) + VOLUME[o], 0), 1), 1), time.monotonic() + 2
+            elif time.monotonic() > limite:
+                voulu = None
+            if voulu is not None and abs(v - voulu) > 0.04:
+                regler(voulu)
+            vu['vol'] = round(100 * (v if voulu is None else voulu))
+        except Exception as x:  # COMError is no OSError: the player was just closed, or its window made again
+            volume, revoir, vu['vol'] = None, time.monotonic() + 1, None
+            dire(f'Volume : {x!r}')
+
+
 def suivre(dossier, journaux, arret):
     """The screen's side, every 50 ms: the clicks of the game's log, and what the player's side last said."""
     journal, toucher = Journal(journaux), Toucher(dossier / 'calibrage.json', lambda v: camera(journaux.parent, v))
-    vu, ordres = {'etat': {}, 'arts': []}, queue.SimpleQueue()
+    vu, ordres, niveaux = {'etat': {}, 'arts': [], 'joueur': None, 'vol': None}, queue.SimpleQueue(), queue.SimpleQueue()
     lecteur = threading.Thread(target=lambda: asyncio.run(ecouter(dossier, vu, ordres, arret)), daemon=True)
     lecteur.start()
+    threading.Thread(target=accorder, args=(vu, niveaux, arret), daemon=True).start()
     while lecteur.is_alive() and not arret.is_set():
         ms = int(time.time() * 1000)
         n = ms // TRANCHE
@@ -453,9 +487,12 @@ def suivre(dossier, journaux, arret):
         for t, ligne in journal.lire():
             o = traiter(toucher, ligne, t or ms)
             if o:
-                ordres.put(o)
+                (niveaux if o in VOLUME else ordres).put(o)
         try:
-            ecrire(dossier, f'm-{n}.json', json.dumps({**vu['etat'], **toucher.etat(ms)}, ensure_ascii=False))
+            e = {**vu['etat'], **toucher.etat(ms)}
+            if vu['etat'] and vu['vol'] is not None:
+                e['vol'] = vu['vol']
+            ecrire(dossier, f'm-{n}.json', json.dumps(e, ensure_ascii=False))
             if lent or n % 5 == 0:
                 nettoyer(dossier, n, vu['arts'])
         except OSError as x:

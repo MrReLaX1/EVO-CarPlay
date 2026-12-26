@@ -1,5 +1,6 @@
 """Checks the parts of ecp_pc.py that don't need Windows' media session.
 usage: py -3.14 test_ecp_pc.py"""
+import asyncio
 import base64
 import datetime as dt
 import io
@@ -228,9 +229,10 @@ with tempfile.TemporaryDirectory() as d:
 
 
 
-# 21/12: a player that takes a second to answer holds no click back, and gets the screen's orders; a late cover comes through
+# 21/12: a player that takes a second to answer holds no click back, and gets the screen's orders; a late cover comes through.
+# 26/12: a cover that never comes holds neither the next title nor the orders back
 class Lent:
-    source_app_user_model_id, ordres, lus = 'Spotify.exe', [], 0
+    source_app_user_model_id, ordres, lus, titre, fils = 'Spotify.exe', [], 0, 'T', set()
 
     def get_playback_info(self):
         return SimpleNamespace(playback_status=4)
@@ -239,13 +241,16 @@ class Lent:
         return SimpleNamespace(position=dt.timedelta(seconds=3), end_time=dt.timedelta(seconds=200), last_updated_time=None)
 
     async def try_get_media_properties_async(self):
-        time.sleep(1)
-        return SimpleNamespace(title='T', artist='A', album_title='B', thumbnail=self)
+        self.fils.add(threading.get_ident())
+        time.sleep(1 if self.titre == 'T' else 0)
+        return SimpleNamespace(title=self.titre, artist='A', album_title='B', thumbnail=self)
 
     async def try_skip_next_async(self):
         self.ordres.append('next')
 
     async def open_read_async(self):  # empty the first time
+        if self.titre != 'T':
+            await asyncio.sleep(60)
         self.lus += 1
         self.octets = buf.getvalue() if self.lus > 1 else b''
         return SimpleNamespace(size=len(self.octets), read_async=self.read_async)
@@ -258,7 +263,24 @@ async def gestion():
     return SimpleNamespace(get_current_session=lambda: None, get_sessions=lambda: [lent])
 
 
-lent = Lent()
+class Reduit:
+    """A slider that behaves as a minimized Spotify's: each move shows 0.5 s later, and one to the level still shown is lost."""
+    def __init__(self):
+        self.v, self.suite, self.fils = 0.2, [], set()
+
+    def lire(self):
+        self.fils.add(threading.get_ident())
+        while self.suite and self.suite[0][0] < time.time():
+            self.v = self.suite.pop(0)[1]
+        return self.v
+
+    def regler(self, v):
+        if abs(v - self.v) > 0.001:
+            self.suite.append((time.time() + 0.5, v))
+
+
+lent, reduit = Lent(), Reduit()
+sys.modules['son'] = SimpleNamespace(trouver=lambda joueur: (reduit.lire, reduit.regler) if joueur == 'Spotify' else None)
 sys.modules['winrt.windows.media.control'] = SimpleNamespace(
     GlobalSystemMediaTransportControlsSessionManager=SimpleNamespace(request_async=gestion),
     GlobalSystemMediaTransportControlsSessionPlaybackStatus=SimpleNamespace(PLAYING=4))
@@ -270,8 +292,6 @@ with tempfile.TemporaryDirectory() as d:
     e.ecrire(d, 'calibrage.json', '{}')
     e.ecrire(logs, 'log-1.txt', f'[t] [ECP>] car {P911}\n')
     e.camera = lambda ace, voiture: vue(0, 0, SIEGE)
-    son = SimpleNamespace(v=0.15, GetMasterVolume=lambda: son.v, SetMasterVolume=lambda v, _: setattr(son, 'v', v))
-    e.sons = lambda joueur: [son] if joueur == 'Spotify' else []
     fil = threading.Thread(target=e.tourner, args=(d, logs, arret), daemon=True)
     fil.start()
 
@@ -298,12 +318,26 @@ with tempfile.TemporaryDirectory() as d:
         retards.append(round(time.time() - t0, 3))
         time.sleep(0.2)
     assert max(retards) < 0.5, retards
-    for ordre, attendu in (('vol-', 5), ('vol-', 0), ('vol+', 10)):  # 15 % at first; never under 0
+    def ordonner(*ordres):
         with open(logs / 'log-1.txt', 'ab') as w:
-            w.write(f'[t] [ECP>] media {ordre}\n'.encode())
-        attendre(lambda v: v.get('vol') == attendu)
+            w.write(''.join(f'[t] [ECP>] media {o}\n' for o in ordres).encode())
+
+    attendre(lambda v: v.get('vol') == 20)
+    for ordres, attendu in ((['vol-'] * 3, 0), (['vol+', 'vol+', 'vol-'], 10)):  # never under 0
+        ordonner(*ordres)
+        attendre(lambda v: v.get('vol') == attendu)  # shown at once
+        time.sleep(2.5)  # and there for good, whatever the slider dropped on the way
+        assert abs(reduit.lire() - attendu / 100) < 0.001 and attendre(lambda v: 'vol' in v)['vol'] == attendu, (ordres, reduit.v)
     v = attendre(lambda v: v.get('art') and lent.ordres)
     assert (d / f'art-{v["art"]}.txt').read_text().startswith('data:image/jpeg'), v
+    lent.titre, t0 = 'U', time.time()  # its cover never comes
+    assert attendre(lambda v: v.get('title') == 'U')['art'] == '' and time.time() - t0 < 1.5
+    ordonner('next')
+    n = len(lent.ordres)
+    attendre(lambda v: len(lent.ordres) > n)
+    assert time.time() - t0 < 4, time.time() - t0
+    reduit.fils.discard(threading.get_ident())
+    assert reduit.fils and not reduit.fils & lent.fils  # COM starts in the volume's thread: never the player's, which it froze (3.0)
     arret.set()
     fil.join(5)
     assert not fil.is_alive() and [p.name for p in d.iterdir()] == ['calibrage.json']

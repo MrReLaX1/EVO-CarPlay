@@ -6,7 +6,7 @@
 <!-- Harness only: stands in for the game around ecp.js (a 2048×1024 car screen page, its models and calls).
      ?style=a|b&app=home|map|music|set&mode=freeroam|timing&song=0|1&pc=<folder URL>&m=<m-file>
      &taps=u:v,u:v… (one tap every 0.6 s, fractions of the screen's box) &calib=1 (the set-up target shown)
-     &vol=0-100 (the player's volume) &lights=1 (the car's lights on: night, in Auto)
+     &vol=0-100 (the player's volume) &lights=1 (the car's lights on) &hour=0-23 (the game's clock): night, in Auto
      &autos=0 (no other cars) &fonts=<URL of a folder holding the game's acevoicons.ttf, for the real icons>
      &chart=<URL of a folder holding the open world map's tiles as PNGs named as the game's> &route=0 (no GPS route)
      &car=<car id>&page=<width>x<height> (another car's screen page; the 911's dashed box is then left out)
@@ -40,7 +40,7 @@
 
   // the car: game time, a place on the open world chart, turning slowly
   var t0 = Date.now(), me = { coord_x: 1500, coord_y: -700, car_angle: 20 };
-  window.ModelCurrentCar = { time_of_day_hours: 18, time_of_day_minutes: 7, low_frequency: { electronics: { is_ignition_on: true } } };
+  window.ModelCurrentCar = { time_of_day_hours: q.get('hour') ? +q.get('hour') : 18, time_of_day_minutes: 7, low_frequency: { electronics: { is_ignition_on: true } } };
   setInterval(function () {
     var a = me.car_angle * Math.PI / 180;
     me.car_angle = (me.car_angle + 0.3) % 360;

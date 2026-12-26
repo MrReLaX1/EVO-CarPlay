@@ -65,12 +65,12 @@
 #ecp .chart { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none; }
 #ecp .tile { position: absolute; background-size: 100% 100%; background-repeat: no-repeat; }
 #ecp .tsq { position: absolute; background-size: 100% 100%; background-repeat: no-repeat; display: none; }
-#ecp .arrow { position: absolute; width: calc(var(--u) * 9); height: calc(var(--u) * 9);
-              margin-left: calc(var(--u) * -4.5); margin-top: calc(var(--u) * -4.5); display: none; }
-#ecp .dot { position: absolute; width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.6); border-radius: calc(var(--u) * 1.3);
-            margin-left: calc(var(--u) * -1.3); margin-top: calc(var(--u) * -1.3); background: #fff; }
-#ecp .dot.mine { width: calc(var(--u) * 4); height: calc(var(--u) * 4); border-radius: calc(var(--u) * 2);
-                 margin-left: calc(var(--u) * -2); margin-top: calc(var(--u) * -2); }
+#ecp .arrow { position: absolute; width: calc(var(--u) * 14); height: calc(var(--u) * 14);
+              margin-left: calc(var(--u) * -7); margin-top: calc(var(--u) * -7); display: none; }
+#ecp .dot { position: absolute; box-sizing: border-box; width: calc(var(--u) * 4); height: calc(var(--u) * 4); border-radius: calc(var(--u) * 2);
+            margin-left: calc(var(--u) * -2); margin-top: calc(var(--u) * -2); background: #ff1f8f; border: calc(var(--u) * .7) solid #0a0a0a; }
+#ecp .dot.mine { width: calc(var(--u) * 6); height: calc(var(--u) * 6); border-radius: calc(var(--u) * 3);
+                 margin-left: calc(var(--u) * -3); margin-top: calc(var(--u) * -3); background: #0a4dff; border: calc(var(--u) * 1) solid #fff; }
 /* open world: the points of interest with the game's own icons and colours (a box on a pin whose tip is the place,
    turned with the map from that tip so it stays upright), and the other cars */
 #ecp .marks { position: absolute; left: 0; top: 0; }
@@ -97,8 +97,8 @@
 #ecp .pbox[data-poi=Statue] { background: #a3874b; }
 #ecp .pbox[data-poi=GasStation], #ecp .pbox[data-poi=RepairShop] { background: #379c61; }
 #ecp .pbox[data-poi=TimeAttack] { background: #d04027; }
-#ecp .car { position: absolute; width: calc(var(--u) * 6); height: calc(var(--u) * 6);
-            margin-left: calc(var(--u) * -3); margin-top: calc(var(--u) * -3); }
+#ecp .car { position: absolute; width: calc(var(--u) * 10); height: calc(var(--u) * 10);
+            margin-left: calc(var(--u) * -5); margin-top: calc(var(--u) * -5); }
 /* the map page's zoom buttons, on its right edge */
 #ecp .zoom { position: absolute; right: calc(var(--u) * 7); top: 50%; margin-top: calc(var(--u) * -12.5); }
 #ecp .zb { display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 11); height: calc(var(--u) * 11);
@@ -156,7 +156,6 @@
 #ecp .A .aicon .ic { width: calc(var(--u) * 13); height: calc(var(--u) * 13); }
 #ecp .A .alabel { font-size: calc(var(--u) * 4.4); font-weight: 500; opacity: .92; margin-top: calc(var(--u) * 2.2); }
 #ecp .A .mapv { background: #0d1118; }
-#ecp .A .dot.mine { background: #0a84ff; }
 #ecp .A .mini { background: rgba(28, 30, 38, .86); }
 #ecp .A .schoice.on { border-color: #fff; }
 #ecp .A .pill.on { background: #fff; color: #111; }
@@ -188,7 +187,6 @@
 #ecp .B .art { border-radius: calc(var(--u) * 2); }
 #ecp .B .mapv { background: #131417; }
 #ecp .B .card .mapv { background: #1a1b1e; }
-#ecp .B .dot.mine { background: #8ab4f8; }
 #ecp .B .mini { background: #202124; }
 #ecp .B .schoice.on { border-color: #8ab4f8; }
 #ecp .B .pill.on { background: #8ab4f8; color: #0b1a33; }

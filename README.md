@@ -19,11 +19,11 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 - **Musique** : Spotify ou Apple Music, avec pochette, lecture, pause, piste suivante et volume.
 - **Carte du monde ouvert** : ta position, les autres joueurs, les points d'intérêt, ton tracé GPS et un zoom.
 - **Deux styles** : A façon CarPlay, B façon Android Auto. Les écrans verticaux ont leur propre disposition.
-- **Mode nuit** : l'écran s'assombrit quand tu allumes tes phares. La luminosité se règle aussi.
+- **Mode nuit** : l'écran s'assombrit de 19 h 30 à 7 h 30 (heure du jeu), ou quand tu allumes tes phares. La luminosité se règle aussi.
 - **Toucher** : rien à régler, sur 21 voitures.
 - **Mises à jour** : l'app propose les nouvelles versions publiées ici.
 
-Nouveau : plus de réglage du toucher, tracé GPS rouge qui s'efface derrière toi, volume, luminosité, mode nuit, titres qui défilent et mises à jour.
+Nouveau : la musique ne se fige plus, le volume est celui de Spotify, le mode nuit suit l'heure du jeu et les flèches de la carte se voient bien mieux.
 
 <p align="center">
   <img src="images/musique.png" width="49%" alt="La page Musique">
@@ -33,7 +33,7 @@ Nouveau : plus de réglage du toucher, tracé GPS rouge qui s'efface derrière t
 
 ### Installation
 
-1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/3.0/EVO-CarPlay.exe).
+1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/3.1/EVO-CarPlay.exe).
 2. Ferme le jeu, ouvre l'app et clique « Installer ».
 3. Laisse-la ouverte pendant que tu joues : elle envoie ta musique et tes clics à l'écran. Si tu fermes sa fenêtre, elle continue en icône près de l'heure.
 
@@ -58,17 +58,17 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 - **Music**: Spotify or Apple Music, with cover, play, pause, next track and volume.
 - **Open world map**: your position, the other players, the points of interest, your GPS route and a zoom.
 - **Two styles**: A looks like CarPlay, B like Android Auto. Upright screens have their own layout.
-- **Night mode**: the screen dims when you turn your lights on. Brightness can be set too.
+- **Night mode**: the screen dims from 7:30 pm to 7:30 am (game time), or when you turn your lights on. Brightness can be set too.
 - **Touch**: nothing to set up, on 21 cars.
 - **Updates**: the app offers the new versions published here.
 
-New: no touch set-up, a red GPS route that clears behind you, volume, brightness, night mode, scrolling titles and updates.
+New: the music no longer freezes, the volume is Spotify's own, night mode follows the game's clock and the arrows on the map are much easier to see.
 
 ### Install
 
 The app is in French, so the button names below are too.
 
-1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/3.0/EVO-CarPlay.exe).
+1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/3.1/EVO-CarPlay.exe).
 2. Close the game, open the app and click "Installer".
 3. Keep it open while you play: it sends your music and your clicks to the screen. If you close its window, it keeps running as an icon next to the clock.
 

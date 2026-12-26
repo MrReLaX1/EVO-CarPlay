@@ -32,7 +32,7 @@ import installation as inst  # noqa: E402
 import maj  # noqa: E402
 
 NOM = 'EVO-CarPlay'
-VERSION = '3.0'  # its tag on GitHub: only a higher one is offered
+VERSION = '3.1'  # its tag on GitHub: only a higher one is offered
 EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
 # the dash, in units of 1/96 inch
