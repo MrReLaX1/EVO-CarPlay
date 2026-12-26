@@ -81,6 +81,15 @@ The app changes one of the game's files, `content.kspkg`, and keeps the original
 Alfa Romeo Giulia GTAm, Alfa Romeo Junior, Alpine A110 S, Audi RS 3, Audi RS 6 Avant, BMW M2, BMW M4 CSL, BMW M8, Chevrolet Camaro ZL1, Hyundai i30 N, Lamborghini Huracán STO, Lamborghini Temerario, Lotus Emira, Mercedes-AMG A 45 S, Mercedes-AMG G 63, Mercedes-AMG GT 63, Porsche 718 Cayman GT4 RS, Porsche 911 GT3 RS, Toyota GR86, Volkswagen Golf GTI, Volkswagen Golf R.
 </details>
 
+## Contributeurs | Contributors
+
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/MrReLaX1"><img src="https://github.com/MrReLaX1.png" width="72" alt="MrReLaX"><br><b>MrReLaX</b></a><br>Idées et essais en jeu<br>Ideas and in-game testing</td>
+    <td align="center"><a href="https://github.com/claude"><img src="https://github.com/claude.png" width="72" alt="Claude"><br><b>Claude</b></a><br>Code</td>
+  </tr>
+</table>
+
 ---
 
 Projet de fan, sans lien avec Kunos Simulazioni, Apple, Google ou Spotify.<br>
