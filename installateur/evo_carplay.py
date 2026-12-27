@@ -38,7 +38,7 @@ import maj  # noqa: E402
 import radio  # noqa: E402
 
 NOM = 'EVO-CarPlay'
-VERSION = '4.3.2'  # its tag on GitHub: only a higher one is offered
+VERSION = '4.3.3'  # its tag on GitHub: only a higher one is offered
 EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
 # the window, in units of 1/96 inch: a dock, a page beside it and, under the page, a card
@@ -201,12 +201,13 @@ class Dessins:
 
     # ---------------- the window's picture
 
-    def nuit(self):
-        """Behind everything when nothing plays: the car screen's night, blue on one side, the mark's red on the other."""
+    def nuit(self, droite='#2a427c', gauche='#6d2140'):
+        """Behind everything when nothing plays: the car screen's night, blue on one side, the mark's red on the other. A station's colour
+        takes their place while it is on."""
         w, h = self.px(LARGEUR), self.px(HAUTEUR)
         im = Image.new('RGB', (w, h), FOND)
         lueur = Image.radial_gradient('L').point(lambda v: max(0, 255 - v * 143 // 100))  # white at its corners only
-        for couleur, x, y, rx, ry in (('#2a427c', 787, 168, 620, 460), ('#6d2140', 250, 588, 560, 420)):
+        for couleur, x, y, rx, ry in ((droite, 787, 168, 620, 460), (gauche, 250, 588, 560, 420)):
             im.paste(couleur, (self.px(x - rx), self.px(y - ry)), lueur.resize((self.px(2 * rx), self.px(2 * ry)), Image.BICUBIC))
         return im
 
@@ -219,10 +220,10 @@ class Dessins:
         im = ImageEnhance.Brightness(im).enhance(min(1.5, 62 / max(1, moyen), 165 / max(1, vif)))
         return im.resize((self.px(LARGEUR), self.px(HAUTEUR)), Image.BICUBIC)
 
-    def decor(self, photo, page, rangs=()):
-        """The window's picture: that background, panes of dark glass (one for the settings, rangs being how high each of its rows is), and
-        the cover on its page."""
-        im = self.flou(photo) if photo else self.nuit()
+    def decor(self, photo, page, rangs=(), teinte=''):
+        """The window's picture: that background (a station's: its colour, teinte), panes of dark glass (one for the settings, rangs being how
+        high each of its rows is), and the cover on its page."""
+        im = self.nuit(*(melange(teinte, FOND, t) for t in (.25, .45))) if teinte else self.flou(photo) if photo else self.nuit()
         rampe = Image.linear_gradient('L').resize((im.width, self.px(114)))
         im.paste(FOND, (0, 0), ImageChops.invert(rampe))  # the title bar's colour at the top
         im = ImageChops.add(im, Image.effect_noise(im.size, 1.2).convert('RGB'), 1, -128)  # hides the bands of so soft a gradient
@@ -256,7 +257,7 @@ class Dessins:
         return im
 
     def enseigne(self, couleur):
-        """A station's cover: its colour, on which the window writes its name."""
+        """A station's colour, as a cover: the window writes its name on it when its logo is not there."""
         return self.diagonale(512, melange(couleur, '#ffffff', .22), couleur, melange(couleur, '#000000', .35), .5)
 
     # ---------------- on it
@@ -358,9 +359,12 @@ class Dessins:
         dehors.paste(0, (e, e), arrondi(dehors.width - 2 * e, dehors.height - 2 * e, self.px(r + m) - e))
         return uni('#ffffff', dehors)
 
-    def station(self, couleur, active, survol=False):
+    def station(self, couleur, active, logo, survol=False):
+        """logo: where its picture is; without one, a square of its colour for its first letter."""
         im = self.aplat(199.5, 110, 22, BLANC) if active else self.aplat(199.5, 110, 22, '#0a0c12', .5, .1, survol)
-        im.alpha_composite(self.aplat(46, 46, 13, couleur), (self.px(14), self.px(32)))
+        c = self.px(62)
+        carre = Image.open(logo).resize((c, c), Image.LANCZOS) if logo else Image.new('RGB', (c, c), couleur)
+        im.paste(carre, (self.px(14), self.px(24)), arrondi(c, c, self.px(17)))
         return im
 
     def style(self, lequel, choisi, survol=False):
@@ -605,6 +609,12 @@ class Fenetre:
 
     # the window's picture
 
+    @staticmethod
+    def logo(ident):
+        """Where that station's logo is, '' while it is not there."""
+        f = radio.Logos(inst.ECP / 'logos').chemin(ident)
+        return str(f) if f.exists() else ''
+
     def photo(self, nom, *a):
         if (nom, *a) not in self.photos:
             self.photos[nom, *a] = ImageTk.PhotoImage(getattr(self.d, nom)(*a))
@@ -653,7 +663,8 @@ class Fenetre:
         cle = (self.page, self.feuille, self.depliee, self.langue, self.titre, self.detail, self.couleur, self.temoin, self.action, self.retirable, bool(self.retrait),
                inst.ECP.is_dir(), self.cadre, self.style, self.photo_lue[0], self.niveau() is None, bool(s.get('dur')),
                *(s.get(x) for x in ('title', 'artist', 'art', 'playing', 'lecteur')),
-               *(r.get(x) for x in ('id', 'title', 'playing', 'live', 'down')))
+               *(r.get(x) for x in ('id', 'title', 'playing', 'live', 'down')), r and self.logo(r['id']),
+               sum(self.logo(i) != '' for i in radio.STATIONS) if self.page == 'radio' else 0)
         if cle != self.cle:
             self.cle = cle
             self.peindre()
@@ -663,9 +674,10 @@ class Fenetre:
         absent = not inst.ECP.is_dir()  # no PC part then: nothing to play, no style to pick
         if absent and self.page == 'radio':
             self.page = 'musique'
-        s, r = self.s, self.s.get('radio')
+        s, r, teinte = self.s, self.s.get('radio'), ''
         if r:
-            quoi, photo = r['id'], lambda: self.d.enseigne(radio.STATIONS[r['id']][1])
+            logo, teinte = self.logo(r['id']), radio.STATIONS[r['id']][1]
+            quoi, photo = (r['id'], logo), lambda: Image.open(logo).convert('RGB') if logo else self.d.enseigne(teinte)
         elif s.get('title'):
             quoi = s['art'] if s['art'] == self.photo_lue[0] else ''
             photo = lambda: self.photo_lue[1] if quoi else self.d.sans_pochette()
@@ -682,7 +694,7 @@ class Fenetre:
         if decor != self.decor:
             fondu = self.decor and self.decor[0] == self.page and self.decor[1] != quoi
             self.decor = decor
-            self.fondre(self.d.decor(photo(), self.page, decor[2]), .35 if fondu else 0)
+            self.fondre(self.d.decor(photo(), self.page, decor[2], teinte), .35 if fondu else 0)
         self.c.delete('vif')
         self.zones = {}
         self.dock(absent)
@@ -721,7 +733,8 @@ class Fenetre:
             nom = radio.STATIONS[r['id']][0]
             source, titre = 'Radio', self.tr('Station injoignable') if r['down'] else r['title'] or nom
             artiste = nom if r['down'] or r['title'] else ''
-            self.dire(POCHETTE[0] + POCHETTE[2] / 2, POCHETTE[1] + POCHETTE[2] / 2, nom, 'titre 2', ancre='center', width=self.d.px(250), justify='center')
+            if not self.logo(r['id']):
+                self.dire(POCHETTE[0] + POCHETTE[2] / 2, POCHETTE[1] + POCHETTE[2] / 2, nom, 'titre 2', ancre='center', width=self.d.px(250), justify='center')
         else:
             source, titre, artiste = s.get('lecteur') or '', s['title'], s['artist']
         police, haut = next(((p, h) for p, h in (('titre 1', 48), ('titre 2', 42)) if self.large(titre, p) <= large), ('titre 3', 34))
@@ -768,17 +781,18 @@ class Fenetre:
         self.dire(867, 26, f'{self.feuille + 1} / {pages}', 'artiste', ancre='center')
         self.zone('apres', 896, 4, 44, 44, lambda: setattr(self, 'feuille', (self.feuille + 1) % pages), 'rond', 'droite', 44, 20, '#ffffff', .15, '#ffffff', rayon=22)
         for i, (ident, (nom, couleur, _)) in enumerate(stations[self.feuille * 12:self.feuille * 12 + 12]):
-            x, y, la = PAGE[0] + 211.5 * (i % 4), HAUT_PAGE + 122 * (i // 4), ident == r.get('id')
+            x, y, la, logo = PAGE[0] + 211.5 * (i % 4), HAUT_PAGE + 122 * (i // 4), ident == r.get('id'), self.logo(ident)
             self.zone('station ' + ident, x, y, 199.5, 110, lambda ident=ident, la=la: self.ordonner('radio toggle' if la else 'radio ' + ident),
-                      'station', couleur, la, rayon=22)
-            self.dire(x + 37, y + 55, nom[0].upper(), 'lettre', ancre='center')
+                      'station', couleur, la, logo, rayon=22)
+            if not logo:
+                self.dire(x + 45, y + 55, nom[0].upper(), 'lettre', ancre='center')
             mot = la and ('Injoignable' if r['down'] else 'En pause' if not r['playing'] else 'En direct' if r['live'] else 'Connexion')
-            lignes = self.couper(nom, 'bouton', 112, 2)
+            lignes = self.couper(nom, 'bouton', 101, 2)
             haut = y + 55 - 10 * (len(lignes) - 1) - (10 if mot else 0)
             for j, ligne in enumerate(lignes):
-                self.dire(x + 73, haut + 20 * j, ligne, 'bouton', ENCRE if la else BLANC)
+                self.dire(x + 88, haut + 20 * j, ligne, 'bouton', ENCRE if la else BLANC)
             if mot:
-                self.dire(x + 73, haut + 20 * len(lignes), self.tr(mot), 'direct', DIRECT if mot == 'En direct' else '#4a4d57')
+                self.dire(x + 88, haut + 20 * len(lignes), self.tr(mot), 'direct', DIRECT if mot == 'En direct' else '#4a4d57')
 
     def page_reglages(self, rangs):
         self.entete('Réglages')

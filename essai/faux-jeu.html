@@ -103,12 +103,24 @@
     NOMS[ni + 7] = gens[ni % 8] + (ni < 8 ? '' : ' ' + Math.floor(ni / 8));
   }
   // pc\radio.py's; ?radio=<id>&rtitle=<what it plays>&rlive=0 (no sound yet)&rdown=1 (out of reach)&rplay=0 (paused)
-  var STATIONS = [['nrj', 'NRJ', '#e4002b'], ['skyrock', 'Skyrock', '#475569'], ['fun', 'Fun Radio', '#7b2ff7'], ['rtl', 'RTL', '#d90429'], ['rtl2', 'RTL2', '#0077b6'], ['rmc', 'RMC', '#1d4ed8'],
-    ['inter', 'France Inter', '#c1121f'], ['info', 'franceinfo', '#d99000'], ['europe1', 'Europe 1', '#2563eb'], ['europe2', 'Europe 2', '#db2777'], ['nostalgie', 'Nostalgie', '#b45309'],
-    ['cherie', 'Chérie FM', '#ec4899'], ['nova', 'Nova', '#0f766e'], ['fg', 'Radio FG', '#be185d'], ['oui', 'OÜI FM', '#b91c1c'], ['generations', 'Générations', '#a16207'], ['mouv', 'Mouv’', '#4d7c0f'],
-    ['swigg', 'Swigg', '#6d28d9'], ['fip', 'FIP', '#c026d3'], ['m', 'M Radio', '#0369a1'], ['rire', 'Rire & Chansons', '#ea580c'], ['jazz', 'Jazz Radio', '#7c2d12'],
-    ['classique', 'Radio Classique', '#4b5563'], ['sud', 'Sud Radio', '#b45309'], ['culture', 'France Culture', '#6b21a8'], ['musique', 'France Musique', '#9d174d'], ['latina', 'Latina', '#dc2626'],
-    ['tropiques', 'Tropiques FM', '#15803d'], ['bfm', 'BFM Business', '#1e40af']];
+  var STATIONS = [['nrj', 'NRJ', '#e10a16'], ['skyrock', 'Skyrock', '#e20130'], ['fun', 'Fun Radio', '#0055fe'], ['rtl', 'RTL', '#e3001b'],
+    ['rtl2', 'RTL2', '#e30814'], ['rmc', 'RMC', '#da0034'], ['inter', 'France Inter', '#e10135'], ['info', 'franceinfo', '#d99000'],
+    ['europe1', 'Europe 1', '#185da8'], ['europe2', 'Europe 2', '#e6007e'], ['nostalgie', 'Nostalgie', '#244093'], ['cherie', 'Chérie FM', '#e50023'],
+    ['nova', 'Nova', '#3f3f46'], ['fg', 'Radio FG', '#d4202c'], ['oui', 'OÜI FM', '#e63640'], ['generations', 'Générations', '#3f3f46'], ['mouv', 'Mouv’', '#17a35e'],
+    ['swigg', 'Swigg', '#2272fe'], ['fip', 'FIP', '#e1017a'], ['m', 'M Radio', '#c32d32'], ['rire', 'Rire & Chansons', '#e0a000'], ['jazz', 'Jazz Radio', '#3f3f46'],
+    ['classique', 'Radio Classique', '#c7191a'], ['sud', 'Sud Radio', '#e41815'], ['culture', 'France Culture', '#762c85'], ['musique', 'France Musique', '#a90041'],
+    ['latina', 'Latina', '#e0a000'], ['tropiques', 'Tropiques FM', '#e1753d'], ['bfm', 'BFM Business', '#1414a0']];
+  // ?logos=1: a made-up logo for each station, a disc on its colour
+  if (q.get('logos')) STATIONS.forEach(function (s) {
+    var c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = c.height = 96;
+    g.fillStyle = s[2];
+    g.fillRect(0, 0, 96, 96);
+    g.fillStyle = '#fff';
+    g.arc(48, 48, 26, 0, 7);
+    g.fill();
+    s[3] = c.toDataURL('image/jpeg');
+  });
   function STATE() {
     var now = Date.now(), v = q.get('song') === '0' ? {} : { title: 'Nuit sur l’A7, version longue qui dépasse', artist: 'Les Phares',
       album: '', playing: true, pos: 64 + (now - t0) / 1000, dur: 212, at: now, art: 'faux' };
@@ -118,7 +130,7 @@
     v.stations = 'faux';
     if (q.get('demande') && now > t0 + 1500 && now < t0 + 2500) v.style = [t0 + 1500, q.get('demande')];  // ?demande=a|b: a style picked in EVO-CarPlay.exe's window
     if (q.get('choix')) v.choix = 'faux';  // ?choix=<JSON>: what was chosen in the game's last runs
-    if (q.get('radio')) v.radio = { id: q.get('radio'), title: q.get('rtitle') || '', playing: q.get('rplay') !== '0', live: q.get('rlive') !== '0', down: q.get('rdown') === '1', vol: 60 };
+    if (q.get('radio')) v.radio = { id: q.get('radio'), title: q.get('rtitle') || '', playing: q.get('rplay') !== '0', live: q.get('rlive') !== '0', down: q.get('rdown') === '1', vol: 60, art: q.get('logos') ? 'logo' : '' };
     if (q.get('calib')) v.calib = true;
     if (q.get('vol')) v.vol = +q.get('vol');
     if (MODE === 'freeroam' && q.get('autos') !== '0') {  // three other cars going straight at 20 m/s, sent once a second as the HUD does
@@ -147,7 +159,8 @@
   function route(url) {
     var name = url.split('/').pop();
     if (/^m-\d+\.json$/.test(name)) return PC ? { url: PC + M } : { text: STATE() };
-    if (/^art-\w+\.txt$/.test(name)) return PC ? { url: PC + name } : { text: ART };
+    if (/^art-[\w-]+\.txt$/.test(name)) return PC ? { url: PC + name }
+      : { text: name === 'art-logo.txt' ? STATIONS.filter(function (s) { return s[0] === q.get('radio'); })[0][3] : ART };
     if (/^noms-\w+\.txt$/.test(name)) return PC ? { url: PC + name } : { text: JSON.stringify(NOMS) };
     if (/^choix-\w+\.txt$/.test(name)) return PC ? { url: PC + name } : { text: q.get('choix') };
     if (/^radios-\w+\.txt$/.test(name)) return PC ? { url: PC + name } : { text: JSON.stringify(STATIONS) };

@@ -48,7 +48,7 @@
   var S = { app: window.ECP_APP || 'home', calib: false,
             mode: '', track: '', song: null, art: '', cot: null, poi: [], poiKey: '', route: '', way: [], at: 0, autos: '', cars: {},
             names: {}, list: [], page: 0,
-            radio: null, stations: [], pick: false,  // the station that is on, all of them [id, name, colour], whether they show instead of it
+            radio: null, logo: '', stations: [], pick: false,  // the station that is on, its logo, all of them [id, name, colour, small logo], whether they show instead of it
             lang: keep('lang') || 'fr' };
   function choices() {
     S.style = window.ECP_STYLE || (keep('style') === 'b' ? 'b' : 'a');
@@ -144,16 +144,17 @@
   var esc = function (s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; });
   };
-  // the station that is on, told as a song: .air, its [id, name, colour]
+  var station = function (id) { return S.stations.filter(function (s) { return s[0] === id; })[0]; };
+  // the station that is on, told as a song: .air, its line in S.stations
   var onAir = function () {
-    var r = S.radio, k = r && (S.stations.filter(function (s) { return s[0] === r.id; })[0] || [r.id, '', '#444']);
+    var r = S.radio, k = r && (station(r.id) || [r.id, '', '#444']);
     return r && { air: k, title: r.down ? T('Station injoignable') : r.title || k[1], artist: r.down || r.title ? k[1] : '', playing: r.playing, live: r.live, vol: r.vol };
   };
   var source = function () { return onAir() || S.song; };  // what plays, whichever app it comes from
   var tint = function (c) { return 'background:linear-gradient(155deg,' + c + ' 0%,#0b0f19 130%)'; };
   var art = function (size, s) {
-    return s && s.air ? '<div class="cover ' + size + '" style="' + tint(s.air[2]) + '"><div>' + esc(s.air[1]) + '</div></div>'
-      : '<div class="art ' + size + '">' + ic('music', 'rgba(255,255,255,.85)') + '</div>';
+    return s && s.air && !S.logo ? '<div class="cover ' + size + '" style="' + tint(s.air[2]) + '"><div>' + esc(s.air[1]) + '</div></div>'
+      : '<div class="art ' + size + (s && s.air ? ' logo' : '') + '">' + ic('music', 'rgba(255,255,255,.85)') + '</div>';
   };
   var line = function (cls, s) { return '<div class="' + cls + '"><div class="run"><div>' + esc(s) + '</div></div></div>'; };
   var words = function (s) { return line('title', s ? s.title : T('Rien en lecture')) + line('artist', s && s.artist); };
@@ -190,8 +191,8 @@
     if (on && !S.pick) return player(on) + '<div class="zb all" data-go="stations">' + ic('list') + '</div>';
     return '<div class="mates stations col"><div class="mhead row"><div class="sname">Radio</div><div class="sp"></div>' + arrows(Math.ceil(S.stations.length / n)) +
       '</div><div class="mgrid row">' + S.stations.slice(S.page * n, S.page * n + n).map(function (s) {
-        return '<div class="mate row' + (on && on.air[0] === s[0] ? ' on' : '') + '" data-station="' + s[0] + '"><div class="tag" style="background:' + s[2] + '">' +
-          esc(s[1].charAt(0).toUpperCase()) + '</div><div class="mname">' + esc(s[1]) + '</div></div>';
+        return '<div class="mate row' + (on && on.air[0] === s[0] ? ' on' : '') + '" data-station="' + s[0] + '"><div class="tag" data-of="' + s[0] + '" style="background-color:' + s[2] + '">' +
+          (s[3] ? '' : esc(s[1].charAt(0).toUpperCase())) + '</div><div class="mname">' + esc(s[1]) + '</div></div>';
       }).join('') + '</div></div>';
   };
   var mapv = function (cls) {
@@ -296,8 +297,13 @@
   }
   function paintArt() {
     qa('.art').forEach(function (e) {
-      e.style.backgroundImage = S.art ? "url('" + S.art + "')" : '';
-      e.classList[S.art ? 'add' : 'remove']('pic');
+      var u = e.classList.contains('logo') ? S.logo : S.art;
+      e.style.backgroundImage = u ? "url('" + u + "')" : '';
+      e.classList[u ? 'add' : 'remove']('pic');
+    });
+    qa('.tag').forEach(function (e) {
+      var s = station(e.getAttribute('data-of'));
+      if (s && s[3]) e.style.backgroundImage = "url('" + s[3] + "')";
     });
   }
 
@@ -700,12 +706,27 @@
     else if (louder) paintSong();
   }
   // the radio, as the PC app has it, and its stations, in a file of their own
+  var logoId = '';
+  function setLogo(r) {
+    var id = r && r.art || '', s = r && station(r.id);
+    if (id === logoId) return false;
+    logoId = id;
+    S.logo = id && s && s[3] || '';  // the small one, until the big one is read
+    if (id) read('art-' + id + '.txt', function (u) {
+      if (logoId !== id || u.indexOf('data:') !== 0) return;
+      var none = !S.logo;
+      S.logo = u;
+      if (none) render();
+      else paintArt();
+    });
+    return true;
+  }
   function setRadio(r) {
     r = r || null;
     var key = function (k) { return k ? [k.id, k.title, k.playing, k.live, k.down].join('|') : ''; };
     var changed = key(r) !== key(S.radio), louder = r && S.radio && r.vol !== S.radio.vol;
     S.radio = r;
-    if (changed) render();
+    if (setLogo(r) || changed) render();
     else if (louder) paintSong();
   }
   var stationsId = '';

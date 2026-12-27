@@ -17,7 +17,7 @@
 Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tout se commande en jeu, en cliquant sur l'écran.
 
 - **Musique** : Spotify ou Apple Music, avec pochette, lecture, pause, piste suivante et volume.
-- **Radio** : 29 stations françaises en direct, avec le titre en cours quand la station le donne.
+- **Radio** : 29 stations françaises en direct, avec leur logo, et le titre en cours quand la station le donne.
 - **Son de la voiture** : la musique et la radio sortent des portières et suivent ta tête, comme si tu étais au volant. Ceux qui regardent ton partage du jeu sur Discord les entendent aussi. Pour l'enlever : Réglages, Son, Normal.
 - **Carte du monde ouvert** : ta position, les autres joueurs, les points d'intérêt, ton tracé GPS et un zoom.
 - **Tes potes** : choisis-les dans la liste des joueurs, leur flèche passe en jaune sur la carte et l'app s'en souvient.
@@ -28,7 +28,7 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 - **Langue** : français ou anglais, avec le drapeau en bas à gauche de la fenêtre de l'app. L'écran de la voiture suit.
 - **Mises à jour** : l'app propose les nouvelles versions publiées ici.
 
-**Nouveau dans la 4.3** : une nouvelle fenêtre façon CarPlay, avec un petit « i » pour les astuces, et le CarPlay s'affiche aussi sur les Mercedes-AMG A 45 S, G 63 et GT 63.<br>**Dans la 4.2** : la radio, tes réglages gardés d'un lancement du jeu à l'autre, le son de la voiture par défaut (il marche aussi avec Wave Link) et un journal qui dit ce qui coince.
+**Nouveau dans la 4.3** : une nouvelle fenêtre façon CarPlay, avec un petit « i » pour les astuces, les vrais logos des radios, et le CarPlay s'affiche aussi sur les Mercedes-AMG A 45 S, G 63 et GT 63.<br>**Dans la 4.2** : la radio, tes réglages gardés d'un lancement du jeu à l'autre, le son de la voiture par défaut (il marche aussi avec Wave Link) et un journal qui dit ce qui coince.
 
 <p align="center">
   <img src="images/musique.png" width="49%" alt="La page Musique">
@@ -67,7 +67,7 @@ Elles sont aussi dans l'app, derrière le petit « i » en bas à gauche.
 
 ### Ce que fait l'app
 
-L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller », dans ses réglages, remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout.
+L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller », dans ses réglages, remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout. À sa première ouverture, elle va chercher les logos des radios sur leurs sites, leurs applis ou Wikimedia : ils appartiennent aux radios et ne sont pas dans ce projet.
 
 <details>
 <summary>Les 21 voitures</summary>
@@ -80,7 +80,7 @@ Alfa Romeo Giulia GTAm, Alfa Romeo Junior, Alpine A110 S, Audi RS 3, Audi RS 6 A
 Your music and the game's map, live on your car's centre screen. Everything is controlled in game, by clicking the screen.
 
 - **Music**: Spotify or Apple Music, with cover, play, pause, next track and volume.
-- **Radio**: 29 French stations, live, with the current title when the station gives it.
+- **Radio**: 29 French stations, live, with their logo, and the current title when the station gives it.
 - **Car sound**: the music and the radio come out of the car's doors and follow your head, as heard from the driver's seat. Anyone watching you share the game on Discord hears them too. To turn it off: Settings, Sound, Normal.
 - **Open world map**: your position, the other players, the points of interest, your GPS route and a zoom.
 - **Your friends**: pick them from the list of players, their arrow turns yellow on the map and the app remembers them.
@@ -91,7 +91,7 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 - **Language**: English or French, with the flag at the bottom left of the app's window. The car's screen follows.
 - **Updates**: the app offers the new versions published here.
 
-**New in 4.3**: a new window that looks like CarPlay, with a small "i" for the tips, and the CarPlay also shows on the Mercedes-AMG A 45 S, G 63 and GT 63.<br>**In 4.2**: the radio, your settings kept from one launch of the game to the next, the car sound on by default (it also works with Wave Link) and a log that says what goes wrong.
+**New in 4.3**: a new window that looks like CarPlay, with a small "i" for the tips, the real logos of the radio stations, and the CarPlay also shows on the Mercedes-AMG A 45 S, G 63 and GT 63.<br>**In 4.2**: the radio, your settings kept from one launch of the game to the next, the car sound on by default (it also works with Wave Link) and a log that says what goes wrong.
 
 <p align="center">
   <img src="images/radio-en.png" width="49%" alt="The radio page, a station live">
@@ -129,7 +129,7 @@ They are in the app too, behind the small "i" at the bottom left.
 
 ### What the app does
 
-The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall", in its settings, puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back.
+The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall", in its settings, puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. The first time it opens, it fetches the stations' logos from their sites, their apps or Wikimedia: they belong to the stations and are not in this project.
 
 <details>
 <summary>The 21 cars</summary>

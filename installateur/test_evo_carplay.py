@@ -19,6 +19,7 @@ import evo_carplay as evo  # noqa: E402
 from faux_paquet import build  # noqa: E402
 
 inst = evo.inst
+evo.radio.LOGOS.clear()  # nothing is fetched here
 assert str(inst.ECP).startswith(str(work))
 avant = build(pkg, [(p, page) for p in inst.PAGES])
 (work / 'ACE' / 'mods' / 'uiresources').mkdir(parents=True)
@@ -164,11 +165,26 @@ f.agir(f.cadre)
 assert dits[-1] == 'media toggle'
 joue = {**joue, 'playing': False, 'radio': {'id': 'nova', 'title': '', 'playing': True, 'live': False, 'down': False, 'vol': 40}}
 f.tic()
-assert {'Radio', 'Nova', 'LIVE'} <= set(textes()) and 'Spotify' not in textes()
+assert {'Radio', 'LIVE'} <= set(textes()) and textes().count('Nova') == 2 and 'Spotify' not in textes()  # its title, and its name for a cover
+
+
+def logo(ident):
+    c = evo.radio.Logos(inst.ECP / 'logos').chemin(ident)
+    c.parent.mkdir(exist_ok=True)
+    evo.Image.new('RGB', (384, 384), '#0055a4').save(c)
+
+
+logo('nova')
+f.tic()
+assert textes().count('Nova') == 1  # its logo has come: it is the cover
 del dits[:]
 clic('lire'), clic('volume')
 assert dits == ['radio toggle', 'radio vol=50']
 clic('radio')
+lettres = textes().count('N')
+logo('nrj')
+f.tic()
+assert lettres == 2 and textes().count('N') == 1  # only Nostalgie's is left
 vues, pages = [], 0
 while f'station {next(iter(evo.radio.STATIONS))}' not in f.zones or not pages:  # round all its pages
     for nom in [z for z in f.zones if z.startswith('station ')]:

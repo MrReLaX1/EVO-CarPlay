@@ -44,7 +44,7 @@ from PIL import Image
 
 from ecrans import ECRANS
 from enfant import Enfant
-from radio import Radio
+from radio import Logos, Radio
 from regard import regard
 
 DOSSIER = Path.home() / 'Saved Games' / 'ACE' / 'mods' / 'uiresources' / 'ecp'
@@ -626,9 +626,9 @@ def suivre(dossier, journaux, arret):
     poste = Radio([sys.executable, *(['--radio'] if getattr(sys, 'frozen', False) else [str(Path(__file__).with_name('radio.py'))])], dossier / 'radio.json', dire)
     son = threading.Thread(target=enceintes, args=(toucher, journal, vu, dossier / 'son.txt', arret, poste), daemon=True)
     son.start()
-    stations, pause = hashlib.sha1(poste.liste.encode()).hexdigest()[:8], False  # pause: the player was asked for one, and still plays
-    with contextlib.suppress(OSError):
-        ecrire(dossier, f'radios-{stations}.txt', poste.liste)
+    logos, petits, fiches, posee = Logos(dossier / 'logos', dire), None, [], ''  # fiches: the lists of stations written; posee: the logo shown as a cover
+    threading.Thread(target=logos.chercher, args=(arret,), daemon=True).start()
+    pause = False  # the player was asked for one, and still plays
     noms, listes, choix, gardes = {}, [], {}, []
     demandes(0)  # those of a run that is over
     ferme, eveil, siens = True, 0, []
@@ -661,9 +661,18 @@ def suivre(dossier, journaux, arret):
                     e['vol'] = vu['vol']
             if LANGUE != 'fr':
                 e['lang'] = LANGUE
-            e['stations'], radio = stations, poste.etat()
+            if logos.petits is not petits:  # at the start, then once the logos have come
+                petits = logos.petits
+                liste = poste.liste(petits)
+                fiches = (fiches + [hashlib.sha1(liste.encode()).hexdigest()[:8]])[-2:]
+                ecrire(dossier, f'radios-{fiches[-1]}.txt', liste)
+            e['stations'], radio = fiches[-1], poste.etat()
             if radio:
-                e['radio'] = radio
+                logo = logos.chemin(radio['id']).stem if radio['id'] in petits else ''
+                if logo and logo != posee:
+                    ecrire(dossier, f'art-{logo}.txt', logos.url(radio['id'], 384))
+                    posee = logo
+                e['radio'] = {**radio, 'art': logo}
             if toucher.noms != noms:  # the one before may still be on its way to the screen
                 noms, listes = dict(toucher.noms), (listes + [str(n)])[-2:]
                 ecrire(dossier, f'noms-{n}.txt', json.dumps(noms, ensure_ascii=False))
@@ -676,7 +685,7 @@ def suivre(dossier, journaux, arret):
                 e['choix'] = gardes[-1]
             ecrire(dossier, f'm-{n}.json', json.dumps(e, ensure_ascii=False))
             if lent or n % 5 == 0:
-                nettoyer(dossier, n, vu['arts'] + listes + gardes + [stations])
+                nettoyer(dossier, n, vu['arts'] + listes + gardes + fiches + [posee])
         except OSError as x:
             dire(f'Écriture impossible : {x}')
         if not lent:  # slept through: the game must never meet the same name twice

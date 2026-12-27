@@ -475,7 +475,13 @@ lent, reduit = Lent(), Reduit()
 MUETTE = 'import json, sys\nfor l in sys.stdin:\n    if json.loads(l)["url"]: print("joue", flush=True)'  # the radio's process, without a sound
 vraie = e.Radio
 e.Radio = lambda commande, fichier, dire: vraie([sys.executable, '-c', MUETTE], fichier, dire)
-sys.modules['radio'].titre = lambda url: ''
+radio = sys.modules['radio']
+radio.titre = lambda url: ''
+radio.LOGOS.clear()  # nothing is fetched here: one logo only, made up
+radio.LOGOS['rtl'] = 'son logo',
+LOGO = io.BytesIO()
+Image.new('RGB', (50, 50), '#d90429').save(LOGO, 'PNG')
+radio.curl = lambda *a, **k: SimpleNamespace(communicate=lambda: (LOGO.getvalue(), None))
 sys.modules['son'] = SimpleNamespace(trouver=lambda joueur: (reduit.lire, reduit.regler) if joueur == 'Spotify' else None)
 sys.modules['winrt.windows.media.control'] = SimpleNamespace(
     GlobalSystemMediaTransportControlsSessionManager=SimpleNamespace(request_async=gestion),
@@ -548,12 +554,15 @@ with tempfile.TemporaryDirectory() as d:
     choix = attendre(lambda v: v.get('choix'))['choix']
     assert json.loads((d / f'choix-{choix}.txt').read_text(encoding='utf-8')) == {'night': 'on'} == json.loads((d / 'choix.json').read_text(encoding='utf-8'))
     v = attendre(lambda v: 'radio' not in v and v['playing'])
-    assert ['rtl', 'RTL', '#d90429'] in json.loads((d / f'radios-{v["stations"]}.txt').read_text(encoding='utf-8'))
+    lire = lambda nom: (d / f'{nom}.txt').read_text(encoding='utf-8')
+    v = attendre(lambda v: 'data:' in lire(f'radios-{v["stations"]}'))  # its logo has come: the list was given again
+    assert {s[0]: s[3][:16] for s in json.loads(lire(f'radios-{v["stations"]}')) if s[3]} == {'rtl': 'data:image/jpeg;'}
     dire_ecran('radio rtl')
     v = attendre(lambda v: v.get('radio', {}).get('live') and not v['playing'])
     assert v['radio']['id'] == 'rtl' and lent.ordres[-1] == 'pause' and v['title'] == 'U'
+    assert v['radio']['art'].startswith('rtl-') and lire('art-' + v['radio']['art']).startswith('data:image/jpeg;')
     dire_ecran('radio next')
-    attendre(lambda v: v['radio']['id'] == 'rtl2' and v['radio']['live'])
+    assert attendre(lambda v: v['radio']['id'] == 'rtl2' and v['radio']['live'])['radio']['art'] == ''
     assert lent.ordres[-1] == 'pause' and lent.ordres.count('pause') == 1
     lent.statut = 4  # Spotify started again, on the PC or on its page
     attendre(lambda v: 'radio' not in v and v['playing'])
@@ -586,6 +595,6 @@ with tempfile.TemporaryDirectory() as d:
     assert reduit.fils and not reduit.fils & lent.fils  # COM starts in the volume's thread: never the player's, which it froze (3.0)
     arret.set()
     fil.join(5)
-    assert not fil.is_alive() and [p.name for p in d.iterdir()] == ['calibrage.json', 'choix.json', 'radio.json']
+    assert not fil.is_alive() and [p.name for p in d.iterdir()] == ['calibrage.json', 'choix.json', 'logos', 'radio.json']
 
 print('OK')

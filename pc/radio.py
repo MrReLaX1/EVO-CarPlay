@@ -1,11 +1,15 @@
 """The radio of the car's screen: French stations, live. ecp_pc.py holds a Radio (what is picked, its volume, its title); the sound is played by
 Windows' own MFPlay in a process of its own (main), there only while a station is on: habitacle.py can then take that sound, and it alone, through
 the car. MFPlay turns its stream down, not the program in Windows' mixer: nothing stays low behind it.
+Logos fetches the stations' logos from the stations themselves, on each PC: they are theirs, and none is kept in this project.
 
 usage: radio.py   on its standard input, a line of JSON each time something changes: {"url": the stream or null, "volume": 0 to 1}; on its
 standard output, a word: charge, joue, panne. Its input closed, it ends."""
+import base64
 import contextlib
 import ctypes
+import hashlib
+import io
 import json
 import os
 import queue
@@ -17,37 +21,70 @@ import time
 from ctypes import HRESULT, POINTER, byref, c_float, c_int, wintypes
 from pathlib import Path
 
-# id: (name, colour, stream). Checked on 27/12/2026; one that no longer answers is looked for in the public directory radio-browser.info
+# id: (name, its logo's colour, stream). Checked on 27/12/2026; one that no longer answers is looked for in the public directory radio-browser.info
 STATIONS = {
-    'nrj': ('NRJ', '#e4002b', 'https://streaming.nrjaudio.fm/oumvmk8fnozc'),
-    'skyrock': ('Skyrock', '#475569', 'https://icecast.skyrock.net/s/natio_mp3_128k'),
-    'fun': ('Fun Radio', '#7b2ff7', 'https://icecast.funradio.fr/fun-1-44-128'),
-    'rtl': ('RTL', '#d90429', 'http://icecast.rtl.fr/rtl-1-44-128'),
-    'rtl2': ('RTL2', '#0077b6', 'http://icecast.rtl2.fr/rtl2-1-44-128'),
-    'rmc': ('RMC', '#1d4ed8', 'https://audio.bfmtv.com/rmcradio_128.mp3'),
-    'inter': ('France Inter', '#c1121f', 'https://icecast.radiofrance.fr/franceinter-midfi.mp3'),
+    'nrj': ('NRJ', '#e10a16', 'https://streaming.nrjaudio.fm/oumvmk8fnozc'),
+    'skyrock': ('Skyrock', '#e20130', 'https://icecast.skyrock.net/s/natio_mp3_128k'),
+    'fun': ('Fun Radio', '#0055fe', 'https://icecast.funradio.fr/fun-1-44-128'),
+    'rtl': ('RTL', '#e3001b', 'http://icecast.rtl.fr/rtl-1-44-128'),
+    'rtl2': ('RTL2', '#e30814', 'http://icecast.rtl2.fr/rtl2-1-44-128'),
+    'rmc': ('RMC', '#da0034', 'https://audio.bfmtv.com/rmcradio_128.mp3'),
+    'inter': ('France Inter', '#e10135', 'https://icecast.radiofrance.fr/franceinter-midfi.mp3'),
     'info': ('franceinfo', '#d99000', 'https://icecast.radiofrance.fr/franceinfo-midfi.mp3'),
-    'europe1': ('Europe 1', '#2563eb', 'https://europe1.lmn.fm/europe1.mp3'),
-    'europe2': ('Europe 2', '#db2777', 'https://europe2.lmn.fm/europe2.mp3'),
-    'nostalgie': ('Nostalgie', '#b45309', 'https://streaming.nrjaudio.fm/oug7girb92oc'),
-    'cherie': ('Chérie FM', '#ec4899', 'https://streaming.nrjaudio.fm/ouuku85n3nje'),
-    'nova': ('Nova', '#0f766e', 'https://novazz.ice.infomaniak.ch/novazz-128.mp3'),
-    'fg': ('Radio FG', '#be185d', 'https://radiofg.impek.com/fg'),
-    'oui': ('OÜI FM', '#b91c1c', 'https://ouifm.ice.infomaniak.ch/ouifm-high.mp3'),
-    'generations': ('Générations', '#a16207', 'http://generationfm.ice.infomaniak.ch/generationfm-high.mp3'),
-    'mouv': ('Mouv’', '#4d7c0f', 'https://icecast.radiofrance.fr/mouv-midfi.mp3'),
-    'swigg': ('Swigg', '#6d28d9', 'https://start-adofm.ice.infomaniak.ch/start-adofm-high.mp3'),
-    'fip': ('FIP', '#c026d3', 'https://icecast.radiofrance.fr/fip-midfi.mp3'),
-    'm': ('M Radio', '#0369a1', 'https://mfm.ice.infomaniak.ch/mfm-128.mp3'),
-    'rire': ('Rire & Chansons', '#ea580c', 'https://streaming.nrjaudio.fm/ou8o8xgk7oiu'),
-    'jazz': ('Jazz Radio', '#7c2d12', 'https://jazzradio.ice.infomaniak.ch/jazzradio-high.mp3'),
-    'classique': ('Radio Classique', '#4b5563', 'https://radioclassique.ice.infomaniak.ch/radioclassique-high.mp3'),
-    'sud': ('Sud Radio', '#b45309', 'https://ice.creacast.com/sudradio'),
-    'culture': ('France Culture', '#6b21a8', 'https://icecast.radiofrance.fr/franceculture-midfi.mp3'),
-    'musique': ('France Musique', '#9d174d', 'https://icecast.radiofrance.fr/francemusique-midfi.mp3'),
-    'latina': ('Latina', '#dc2626', 'https://start-latina.ice.infomaniak.ch/start-latina-high.mp3'),
-    'tropiques': ('Tropiques FM', '#15803d', 'https://listen.radioking.com/radio/8916/stream/19088'),
-    'bfm': ('BFM Business', '#1e40af', 'https://audio.bfmtv.com/bfmbusiness_128.mp3'),
+    'europe1': ('Europe 1', '#185da8', 'https://europe1.lmn.fm/europe1.mp3'),
+    'europe2': ('Europe 2', '#e6007e', 'https://europe2.lmn.fm/europe2.mp3'),
+    'nostalgie': ('Nostalgie', '#244093', 'https://streaming.nrjaudio.fm/oug7girb92oc'),
+    'cherie': ('Chérie FM', '#e50023', 'https://streaming.nrjaudio.fm/ouuku85n3nje'),
+    'nova': ('Nova', '#3f3f46', 'https://novazz.ice.infomaniak.ch/novazz-128.mp3'),
+    'fg': ('Radio FG', '#d4202c', 'https://radiofg.impek.com/fg'),
+    'oui': ('OÜI FM', '#e63640', 'https://ouifm.ice.infomaniak.ch/ouifm-high.mp3'),
+    'generations': ('Générations', '#3f3f46', 'http://generationfm.ice.infomaniak.ch/generationfm-high.mp3'),
+    'mouv': ('Mouv’', '#17a35e', 'https://icecast.radiofrance.fr/mouv-midfi.mp3'),
+    'swigg': ('Swigg', '#2272fe', 'https://start-adofm.ice.infomaniak.ch/start-adofm-high.mp3'),
+    'fip': ('FIP', '#e1017a', 'https://icecast.radiofrance.fr/fip-midfi.mp3'),
+    'm': ('M Radio', '#c32d32', 'https://mfm.ice.infomaniak.ch/mfm-128.mp3'),
+    'rire': ('Rire & Chansons', '#e0a000', 'https://streaming.nrjaudio.fm/ou8o8xgk7oiu'),
+    'jazz': ('Jazz Radio', '#3f3f46', 'https://jazzradio.ice.infomaniak.ch/jazzradio-high.mp3'),
+    'classique': ('Radio Classique', '#c7191a', 'https://radioclassique.ice.infomaniak.ch/radioclassique-high.mp3'),
+    'sud': ('Sud Radio', '#e41815', 'https://ice.creacast.com/sudradio'),
+    'culture': ('France Culture', '#762c85', 'https://icecast.radiofrance.fr/franceculture-midfi.mp3'),
+    'musique': ('France Musique', '#a90041', 'https://icecast.radiofrance.fr/francemusique-midfi.mp3'),
+    'latina': ('Latina', '#e0a000', 'https://start-latina.ice.infomaniak.ch/start-latina-high.mp3'),
+    'tropiques': ('Tropiques FM', '#e1753d', 'https://listen.radioking.com/radio/8916/stream/19088'),
+    'bfm': ('BFM Business', '#1414a0', 'https://audio.bfmtv.com/bfmbusiness_128.mp3'),
+}
+# id: (where its logo is, the margin to leave around it, below 0 to cut some off, what to lay it on: white if not said). Looked at one by one on 27/12/2026
+APPLIS = 'https://is1-ssl.mzstatic.com/image/thumb/'  # the icons of their own iPhone apps
+LOGOS = {
+    'nrj': ('https://www.nrj.fr/uploads/assets/nrj/icons/android-icon-192x192.png', .08),
+    'skyrock': ('https://skyrock.fm/images/icon-512x512.png',),
+    'fun': ('https://www.funradio.fr/android-icon-192x192.png',),
+    'rtl': ('https://www.rtl.fr/android-icon-192x192.png',),
+    'rtl2': ('https://www.rtl2.fr/android-icon-192x192.png',),
+    'rmc': ('https://rmc.bfmtv.com/apple-icon-228x228.png',),
+    'inter': ('https://commons.wikimedia.org/wiki/Special:FilePath/France_Inter_logo_2021.svg?width=512',),
+    'info': ('https://www.franceinfo.fr/assets/common/images/pwa/android/android-launchericon-512-512-19c57f40.png', 0, '#414141'),
+    'europe1': (APPLIS + 'Purple221/v4/31/b3/7a/31b37a87-5726-e280-d62c-0f5a5830728c/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg',),
+    'europe2': (APPLIS + 'Purple221/v4/f0/5d/11/f05d11d1-df17-9cf7-1f5a-847be15f57e1/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg',),
+    'nostalgie': ('https://www.nostalgie.fr/uploads/assets/nostalgie/icons/android-icon-192x192.png',),
+    'cherie': (APPLIS + 'Purple211/v4/4c/d4/ae/4cd4ae07-6dd6-ab59-defd-d0f8087b6717/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg', -.05),
+    'nova': (APPLIS + 'Purple221/v4/b0/b5/4e/b0b54ea1-03fd-3088-a271-b139af72924e/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg',),
+    'fg': (APPLIS + 'Purple211/v4/b1/b1/84/b1b1842e-a4a5-c608-2234-86de99c7501e/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg',),
+    'oui': (APPLIS + 'Purple221/v4/9c/f9/c6/9cf9c64e-e470-2987-c82f-1fd554ebc135/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg',),
+    'generations': (APPLIS + 'Purple211/v4/c4/62/81/c46281d8-2571-a8e1-0f40-4856c0161207/AppIcon-generations-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg', .05, '#000000'),
+    'mouv': ('https://charte.radiofrance.fr/images/mouv/mouv-avatar.png',),
+    'swigg': ('https://www.swigg.fr/wp-content/uploads/2024/12/cropped-Swigg-1-1-192x192.png', -.12),
+    'fip': ('https://commons.wikimedia.org/wiki/Special:FilePath/FIP_logo_2021.svg?width=512',),
+    'm': (APPLIS + 'Purple221/v4/0e/c2/c4/0ec2c408-54a8-2f17-7a0c-7bf42d980ade/AppIcon-mradio-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg',),
+    'rire': ('https://www.rireetchansons.fr/uploads/assets/rire/icons/android-icon-192x192-20240319.png',),
+    'jazz': ('https://www.jazzradio.fr/favicon-196.png', .06, '#000000'),
+    'classique': (APPLIS + 'Purple211/v4/74/14/69/741469ad-c7f9-2dc1-e456-2de6d900f3ee/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg',),
+    'sud': (APPLIS + 'Purple221/v4/c6/d4/b0/c6d4b0c3-18e8-f285-deb5-7fad9ba11850/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg',),
+    'culture': ('https://commons.wikimedia.org/wiki/Special:FilePath/France_Culture_logo_2021.svg?width=512',),
+    'musique': ('https://commons.wikimedia.org/wiki/Special:FilePath/France_Musique_logo_2021.svg?width=512',),
+    'latina': (APPLIS + 'Purple211/v4/55/ac/e9/55ace975-6d77-5160-bc2d-5fea20f9a78e/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg',),
+    'tropiques': (APPLIS + 'Purple211/v4/64/7e/28/647e2812-3f89-4a0e-1c67-b6e53ea621cf/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg',),
+    'bfm': (APPLIS + 'Purple211/v4/8e/dc/8e/8edc8edc-7b85-f4de-f06a-b56a6a0b3982/LauncherIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg', -.05),
 }
 ANNUAIRE = 'https://de1.api.radio-browser.info/json/stations/search?countrycode=FR&nameExact=true&hidebroken=true&codec=MP3&order=clickcount&reverse=true&limit=1'
 CURL = Path(os.environ['SystemRoot'], 'System32', 'curl.exe')  # as maj.py: the exe has no ssl of its own
@@ -170,7 +207,11 @@ class Radio:
         with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
             garde = json.loads(fichier.read_text(encoding='utf-8'))
             self.vol, self.derniere = min(100, max(0, int(garde['vol']))), garde['id'] if garde['id'] in STATIONS else self.derniere
-        self.liste = json.dumps([[i, nom, couleur] for i, (nom, couleur, _) in STATIONS.items()], ensure_ascii=False)
+
+    @staticmethod
+    def liste(petits):
+        """For the screen: each station's id, name, colour, and small logo if it is there."""
+        return json.dumps([[i, nom, couleur, petits.get(i, '')] for i, (nom, couleur, _) in STATIONS.items()], ensure_ascii=False)
 
     def ordre(self, o):
         """One from the screen or the window: a station's id, toggle, next, prev, vol+, vol- or vol=60. True when a station starts."""
@@ -276,6 +317,80 @@ class Radio:
                 p.wait(3)
             except subprocess.TimeoutExpired:  # it runs on this program's files: never after it
                 p.kill()
+
+
+# ---------------------------------------------------------------- the logos
+
+def carre(octets, marge=0, fond='#ffffff', n=384):
+    """That picture as a full square of n pixels, its own empty edges left out."""
+    from PIL import Image  # here: the process that plays has no use for it
+    im = Image.open(io.BytesIO(octets)).convert('RGBA')
+    im = im.crop(im.getchannel('A').getbbox())
+    k = n * (1 - 2 * marge) / max(im.size)
+    im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+    toile = Image.new('RGB', (n, n), fond)
+    toile.paste(im, ((n - im.width) // 2, (n - im.height) // 2), im)
+    return toile
+
+
+class Logos:
+    """The stations' logos, as square pictures in that folder: each is fetched once, and again if its line in LOGOS changes."""
+
+    def __init__(self, dossier, dire=print):
+        self.dossier, self.dire = dossier, dire
+        self.petits = {}  # id: its logo, small, as a data: URL; a new dict each time some have come
+
+    def chemin(self, i):
+        return self.dossier / f'{i}-{hashlib.sha1(repr(LOGOS.get(i)).encode()).hexdigest()[:8]}.jpg'
+
+    def url(self, i, cote):
+        """It as a data: URL of that size, '' while it is not there."""
+        from PIL import Image
+        try:
+            with Image.open(self.chemin(i)) as im:
+                tampon = io.BytesIO()
+                im.resize((cote, cote), Image.LANCZOS).save(tampon, 'JPEG', quality=90, subsampling=0)
+        except OSError:
+            return ''
+        return 'data:image/jpeg;base64,' + base64.b64encode(tampon.getvalue()).decode('ascii')
+
+    def prendre(self, i):
+        lieu, *reste = LOGOS[i]
+        try:
+            octets = curl('--max-filesize', '3000000', '--', lieu, delai=12).communicate()[0]
+            tampon, sien = self.dossier / f'{i}.tmp', self.chemin(i)
+            carre(octets, *reste).save(tampon, 'JPEG', quality=92, subsampling=0)
+            os.replace(tampon, sien)
+        except Exception as e:  # whatever that address sends: its letter stays, and it is tried again at the next start
+            self.dire(f'Logo de {STATIONS[i][0]} : {type(e).__name__}')
+
+    def chercher(self, arret):
+        """Shows those that are there, then fetches the others, four at a time."""
+        def tour():
+            self.petits = {i: u for i in LOGOS if (u := self.url(i, 96))}
+        tour()
+        manquent = [i for i in LOGOS if i not in self.petits]
+        if not manquent:
+            return
+        n = len(manquent)
+
+        def travailler():
+            with contextlib.suppress(IndexError):  # none left
+                while not arret.is_set():
+                    self.prendre(manquent.pop(0))
+        with contextlib.suppress(OSError):
+            self.dossier.mkdir(exist_ok=True)
+            fils = [threading.Thread(target=travailler, daemon=True) for _ in range(4)]
+            for f in fils:
+                f.start()
+            for f in fils:
+                f.join()
+            siens = {self.chemin(i) for i in LOGOS}
+            for f in self.dossier.iterdir():  # those of an older list
+                if f not in siens:
+                    f.unlink()
+            tour()
+            self.dire(f'Logos des radios : {len(self.petits)} sur {len(LOGOS)}, {n} à prendre')
 
 
 if __name__ == '__main__':

@@ -1,10 +1,15 @@
-"""Checks radio.py without a sound nor the network: the orders of the screen, on a made-up process.
+"""Checks radio.py without a sound nor the network: the orders of the screen, on a made-up process, then the logos, on made-up pictures.
 usage: py -3.14 test_radio.py"""
+import base64
+import io
 import json
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
+
+from PIL import Image
 
 import radio as r
 
@@ -36,7 +41,8 @@ with tempfile.TemporaryDirectory() as d:
     R = r.Radio([sys.executable, '-c', FAUX], f, dit.append)
     envoyer = R.envoyer
     R.envoyer = lambda: (envoyer(), envoye.append((R.url if R.joue else None, R.vol, R.bas)))
-    assert R.etat() is None and R.pid() is None and json.loads(R.liste)[0] == ['nrj', 'NRJ', r.STATIONS['nrj'][1]]
+    assert R.etat() is None and R.pid() is None and json.loads(R.liste({'nrj': 'data:x'}))[:2] == [
+        ['nrj', 'NRJ', r.STATIONS['nrj'][1], 'data:x'], ['skyrock', 'Skyrock', r.STATIONS['skyrock'][1], '']]
     assert not R.ordre('format c:') and R.etat() is None
     assert R.ordre('rtl')  # a station: its sound, then its title
     attendre(lambda: R.etat()['live'] and R.etat()['title'] == 'Un titre')
@@ -63,4 +69,47 @@ with tempfile.TemporaryDirectory() as d:
     R.arreter()
     f.write_text('{"id": "rien", "vol": "x"}')
     assert r.Radio([], f, dit.append).derniere == 'nrj'
+
+
+# the logos: one for each station, made square
+def image(w, h, fond, boite=None, couleur='#0000ff'):
+    im = Image.new('RGBA', (w, h), fond)
+    if boite:
+        im.paste(couleur, boite)
+    b = io.BytesIO()
+    im.save(b, 'PNG')
+    return b.getvalue()
+
+
+assert set(r.LOGOS) == set(r.STATIONS) and all(x[0].startswith('https://') for x in r.LOGOS.values())
+BLEU, BLANC, NOIR = (0, 0, 255), (255, 255, 255), (0, 0, 0)
+for octets, reste, points in (
+        (image(200, 100, '#0000ff'), (), {(0, 192): BLEU, (383, 192): BLEU, (192, 40): BLANC}),  # a wide one: its whole width, white above
+        (image(300, 300, (0, 0, 0, 0), (100, 100, 200, 200)), (), {(0, 0): BLEU, (383, 383): BLEU}),  # its empty edges left out
+        (image(90, 90, '#0000ff'), (.25, '#000000'), {(90, 192): NOIR, (102, 192): BLEU, (281, 192): BLEU, (293, 192): NOIR}),
+        (image(100, 100, '#ff0000', (4, 4, 96, 96)), (-.05,), {(0, 0): BLEU, (383, 383): BLEU})):  # its frame cut off
+    c = r.carre(octets, *reste)
+    assert c.size == (384, 384) and all(c.getpixel(p) == v for p, v in points.items()), (reste, [c.getpixel(p) for p in points])
+
+pris = []
+r.curl = lambda *a, **k: pris.append(a[-1]) or type('C', (), {'communicate': lambda self: (b'<html>404</html>' if a[-1] == 'mort' else image(50, 50, '#0000ff'), None)})()
+r.LOGOS.clear()
+r.LOGOS.update(nrj=('a',), rtl=('b', .1), fip=('mort',))
+with tempfile.TemporaryDirectory() as d:
+    del dit[:]
+    L, marche = r.Logos(Path(d) / 'logos', dit.append), threading.Event()
+    assert L.url('nrj', 96) == ''
+    L.chercher(marche)
+    assert sorted(pris) == ['a', 'b', 'mort'] and set(L.petits) == {'nrj', 'rtl'} and L.url('fip', 96) == '' and L.url('skyrock', 96) == ''
+    assert dit == ['Logo de FIP : UnidentifiedImageError', 'Logos des radios : 2 sur 3, 3 à prendre'], dit
+    assert Image.open(io.BytesIO(base64.b64decode(L.petits['nrj'].split(',', 1)[1]))).size == (96, 96)
+    del pris[:]
+    r.LOGOS['rtl'] = 'b', .2  # its line changed: fetched again, the old one gone
+    r.Logos(Path(d) / 'logos', dit.append).chercher(marche)
+    assert sorted(pris) == ['b', 'mort'] and len(list((Path(d) / 'logos').iterdir())) == 2
+    r.LOGOS['skyrock'] = 'c',
+    marche.set()  # the app is closing
+    del pris[:]
+    r.Logos(Path(d) / 'logos', dit.append).chercher(marche)
+    assert pris == []
 print('OK')

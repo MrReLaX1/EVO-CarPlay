@@ -154,8 +154,9 @@
 #ecp .stations .mhead .sname { margin: 0 0 0 calc(var(--u) * 1); }
 #ecp .stations .mate { width: 32.2%; }
 #ecp .stations .mate.on { background: #fff; color: #111; }
-#ecp .tag { display: flex; flex: none; align-items: center; justify-content: center; width: calc(var(--u) * 7.4); height: calc(var(--u) * 7.4);
-            margin: 0 calc(var(--u) * 2.6) 0 calc(var(--u) * 2.2); border-radius: calc(var(--u) * 2); color: #fff; font-size: calc(var(--u) * 4); font-weight: 700; }
+#ecp .tag { display: flex; flex: none; align-items: center; justify-content: center; width: calc(var(--u) * 9); height: calc(var(--u) * 9);
+            margin: 0 calc(var(--u) * 2.4) 0 calc(var(--u) * 1.4); border-radius: calc(var(--u) * 2.2); color: #fff; font-size: calc(var(--u) * 4); font-weight: 700;
+            background-size: 100% 100%; background-repeat: no-repeat; }
 /* over everything: black, more or less see-through, for the brightness and the night */
 #ecp .shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; transition: opacity .6s; }
 
