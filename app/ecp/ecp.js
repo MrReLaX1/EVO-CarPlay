@@ -669,6 +669,15 @@
       render();
     });
   }
+  // a style picked in EVO-CarPlay.exe's window: [when, which], listed for a second
+  var styled = 0;
+  function setStyle(k) {
+    if (!k || k[0] <= styled || Date.now() - k[0] > 1500) return;
+    styled = k[0];
+    S.style = k[1] === 'b' ? 'b' : 'a';
+    keep('style', S.style);
+    render();
+  }
   function setCalib(k) {
     if (k === S.calib) return;
     S.calib = k;
@@ -791,6 +800,7 @@
       });
       setLang(v.lang || 'fr');
       setChoices(v.choix);
+      setStyle(v.style);
       setCalib(!!v.calib);
       setStations(v.stations);
       setRadio(v.radio);

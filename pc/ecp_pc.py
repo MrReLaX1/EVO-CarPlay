@@ -61,6 +61,7 @@ SOURCES = {'spotify': 'Spotify', 'applemusic': 'Apple Music'}
 CIBLES = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.85), (0.1, 0.85)]
 ORDRES = {'toggle': 'try_toggle_play_pause_async', 'pause': 'try_pause_async', 'next': 'try_skip_next_async', 'prev': 'try_skip_previous_async'}
 VOLUME = {'vol+': 0.1, 'vol-': -0.1}  # Spotify's slider goes by tenths
+FENETRE = queue.SimpleQueue()  # what is clicked in EVO-CarPlay.exe's window, in the words of the screen's own lines: media next, radio nrj, garde style b
 
 
 def dire(texte):
@@ -73,6 +74,18 @@ def jeu_ouvert():
     process number."""
     # shortcut: without that number the driver is taken to look straight ahead; look it up here if the .bat is used again
     return True
+
+
+def regardee():
+    """Somebody looks at EVO-CarPlay.exe's window, which puts its answer here: it shows the volume whether the game runs or not."""
+    return False
+
+
+def niveau(o, v):
+    """The level a volume order asks for (vol+, vol-, or vol=60 from the window), v being the one now, both from 0 to 1; None for any other order."""
+    if o in VOLUME:
+        return round(min(max(v + VOLUME[o], 0), 1), 1)
+    return min(int(o[4:]), 100) / 100 if o.startswith('vol=') and o[4:].isdecimal() else None
 
 
 def source(s):
@@ -278,6 +291,7 @@ class Toucher:
             self.decalages = {k: v for k, v in json.loads(fichier.read_text(encoding='utf-8')).items() if len(v) == 2}
         except (OSError, ValueError):
             self.decalages = {}
+        self.demande = -10000, ''  # when a style was picked in the window, and which
         self.garde = fichier.with_name('choix.json')
         try:
             self.choix = {k: v for k, v in json.loads(self.garde.read_text(encoding='utf-8')).items() if k in CHOIX and isinstance(v, str)}
@@ -316,11 +330,13 @@ class Toucher:
             e['calib'] = True
         if ms - self.autos[0] < 2500:
             e['autos'] = self.autos[1]
+        if ms - self.demande[0] < 1000:
+            e['style'] = self.demande
         return e
 
 
 def traiter(toucher, ligne, ms):
-    """One '[ECP>]' line of the game's log; gives back an order for the player (a key of ORDRES or VOLUME) or None."""
+    """One '[ECP>]' line of the game's log; gives back an order for the player (a key of ORDRES, or a volume's) or None."""
     mot, _, reste = ligne.partition(' ')
     reste = reste.strip()
     if mot == 'car' and reste != toucher.voiture:
@@ -342,7 +358,7 @@ def traiter(toucher, ligne, ms):
                 toucher.clic(x / w, y / h, w / h, ms)
             except (OSError, ArithmeticError, TypeError) as e:  # a view the screen is not in
                 dire(f'Clic perdu ({e!r})')
-    elif mot == 'media' and (reste in ORDRES or reste in VOLUME):
+    elif mot == 'media' and (reste in ORDRES or niveau(reste, 0) is not None):
         return reste
     elif mot == 'radio':
         return f'radio {reste}'
@@ -487,7 +503,7 @@ async def ecouter(dossier, vu, ordres, arret):
         except OSError:  # session closed between two reads: the next look tells
             pass
         try:  # an order wakes it at once; the player then takes a moment: looked at every 50 ms for 0.6 s
-            o = ordres.get(timeout=0.5 if not jeu_ouvert() else 0.05 if time.monotonic() < vif else 0.2)
+            o = ordres.get(timeout=0.05 if time.monotonic() < vif else 0.2 if jeu_ouvert() else 0.5)
             vif = time.monotonic() + 0.6
         except queue.Empty:
             o = None
@@ -495,7 +511,7 @@ async def ecouter(dossier, vu, ordres, arret):
 
 def accorder(vu, ordres, arret):
     """The volume's side: the level of the player's own slider goes into vu['vol'] (None when it can't be reached), and the screen's
-    orders (keys of VOLUME) move it. In a thread of its own, never the player's: see son.py."""
+    orders (niveau) move it. In a thread of its own, never the player's: see son.py."""
     import son
     volume, joueur, revoir, voulu, limite = None, None, 0, None, 0
     while not arret.is_set():
@@ -504,7 +520,7 @@ def accorder(vu, ordres, arret):
         except queue.Empty:
             o = None
         try:
-            actuel = vu['joueur'] if jeu_ouvert() else None
+            actuel = vu['joueur'] if jeu_ouvert() or regardee() else None
             if actuel != joueur or not volume and time.monotonic() > revoir:
                 joueur, revoir, voulu = actuel, time.monotonic() + 5, None
                 volume = actuel and son.trouver(actuel)
@@ -515,7 +531,7 @@ def accorder(vu, ordres, arret):
             v = lire()
             # a minimized Spotify follows up to a second later, and drops an order for the level it still shows: held for 2 s
             if o:
-                voulu, limite = round(min(max((v if voulu is None else voulu) + VOLUME[o], 0), 1), 1), time.monotonic() + 2
+                voulu, limite = niveau(o, v if voulu is None else voulu), time.monotonic() + 2
             elif time.monotonic() > limite:
                 voulu = None
             if voulu is not None and abs(v - voulu) > 0.04:
@@ -589,8 +605,18 @@ def enceintes(toucher, journal, vu, marque, arret, poste):
         lancer(0)
 
 
+def demandes(attente):
+    """The window's orders, the first one waited for that long at most."""
+    lus = []
+    with contextlib.suppress(queue.Empty):
+        lus.append(FENETRE.get(timeout=attente))
+        while True:
+            lus.append(FENETRE.get_nowait())
+    return lus
+
+
 def suivre(dossier, journaux, arret):
-    """The screen's side, every 50 ms: the clicks of the game's log, and what the player's side last said."""
+    """The screen's side, every 50 ms: the clicks of the game's log, and what the player's side last said. The window's orders too."""
     journal = Journal(journaux)
     toucher = Toucher(dossier / 'calibrage.json', lambda v: camera(journaux.parent, v, jeu_ouvert(), journal.cameras))
     vu, ordres, niveaux = {'etat': {}, 'arts': [], 'joueur': None, 'vol': None}, queue.SimpleQueue(), queue.SimpleQueue()
@@ -604,26 +630,35 @@ def suivre(dossier, journaux, arret):
     with contextlib.suppress(OSError):
         ecrire(dossier, f'radios-{stations}.txt', poste.liste)
     noms, listes, choix, gardes = {}, [], {}, []
+    demandes(0)  # those of a run that is over
+    ferme, eveil, siens = True, 0, []
     while lecteur.is_alive() and not arret.is_set():
         ms = int(time.time() * 1000)
         n = ms // TRANCHE
-        lent = not jeu_ouvert()  # nobody at the screen: twice a second is enough
-        for t, ligne in journal.lire():
+        avant, ferme = ferme, not jeu_ouvert()
+        for ligne in siens:
+            eveil = time.monotonic() + 2
+            if ligne.startswith('garde style '):  # the screen may have picked one of its own in this run of the game: it is told
+                toucher.demande = ms, ligne[12:]
+        lent = ferme and time.monotonic() > eveil  # nobody at the screen: twice a second is enough
+        for t, ligne in journal.lire() + [(0, ligne) for ligne in siens]:
             o = traiter(toucher, ligne, t or ms)
             if o and o.startswith('radio '):
                 if poste.ordre(o[6:]) and vu['etat'].get('playing'):
                     pause = True
                     ordres.put('pause')
             elif o:
-                (niveaux if o in VOLUME else ordres).put(o)
+                (ordres if o in ORDRES else niveaux).put(o)
         joue = vu['etat'].get('playing')
         pause = pause and joue
-        if poste.id and (lent or joue and not pause):  # the player was started again, or the game is closed
+        if poste.id and (ferme and not avant or joue and not pause):  # the player was started again, or the game was just closed
             threading.Thread(target=poste.arreter, daemon=True).start()
         try:
             e = {**vu['etat'], **toucher.etat(ms)}
-            if vu['etat'] and vu['vol'] is not None:
-                e['vol'] = vu['vol']
+            if vu['etat']:
+                e['lecteur'] = vu['joueur']
+                if vu['vol'] is not None:
+                    e['vol'] = vu['vol']
             if LANGUE != 'fr':
                 e['lang'] = LANGUE
             e['stations'], radio = stations, poste.etat()
@@ -644,7 +679,9 @@ def suivre(dossier, journaux, arret):
                 nettoyer(dossier, n, vu['arts'] + listes + gardes + [stations])
         except OSError as x:
             dire(f'Écriture impossible : {x}')
-        time.sleep(0.5 if lent else max(0.01, (n + 1) * TRANCHE / 1000 + 0.005 - time.time()))
+        if not lent:  # slept through: the game must never meet the same name twice
+            time.sleep(max(0.01, (n + 1) * TRANCHE / 1000 + 0.005 - time.time()))
+        siens = demandes(0.5 if lent else 0)
     arret.set()
     poste.arreter()
     lecteur.join(2)

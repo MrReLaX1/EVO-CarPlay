@@ -1,11 +1,13 @@
 """EVO-CarPlay.exe: puts the app on the game's car screens or takes it out (outils\\installation.py), and runs the PC part
 (pc\\ecp_pc.py) from the moment it opens; closing the window leaves it at work behind an icon by the clock. When GitHub has
 a newer version (outils\\maj.py), its main button gets that one first, which then starts by itself and goes on.
-The window is a dash: one shift light per game page the app is hooked to, over a screen that shows the song and, in its
-corner, the language: the window's and the car's screens' (ANGLAIS, ecp_pc.LANGUE). « Journal », under it, shows the log to send when
-something does not work.
+The window looks like the car's screen: a dock (music, radio, settings and, at its foot, the language: the window's and the car's
+screens', ANGLAIS and ecp_pc.LANGUE), a page, and a card that says where the app stands, with one light per game page it is hooked to.
+What is clicked there for the music, the radio or the car's style goes to the PC part in the words of the car's screen
+(ecp_pc.FENETRE). « Journal », in the settings, shows the log to send when something does not work.
 fabriquer.py builds the exe. ECP_JEU and ECP_ACE stand in for the game's package and Saved Games\\ACE (tests)."""
 import base64
+import collections
 import contextlib
 import ctypes
 import io
@@ -28,7 +30,7 @@ if not getattr(sys, 'frozen', False):
     sys.path[:0] = [str(ICI.parent / 'pc'), str(ICI.parent / 'outils')]
 
 import pystray  # noqa: E402
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageTk  # noqa: E402
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageStat, ImageTk  # noqa: E402
 
 import ecp_pc  # noqa: E402
 import installation as inst  # noqa: E402
@@ -36,27 +38,39 @@ import maj  # noqa: E402
 import radio  # noqa: E402
 
 NOM = 'EVO-CarPlay'
-VERSION = '4.3'  # its tag on GitHub: only a higher one is offered
+VERSION = '4.3.1'  # its tag on GitHub: only a higher one is offered
 EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
-# the dash, in units of 1/96 inch
-LARGEUR, HAUTEUR = 760, 446
-BOITIER = (24, 8, 736, 324)  # the black unit holding the lights and the screen
-ECRAN = (38, 54, 722, 310)
-PLAT = 334  # under it the dash is one flat colour: the buttons are real widgets
-HAUT, BAS = '#30333a', '#1d1f23'
-IVOIRE, GRIS, DISCRET, ENCRE, AMBRE = '#f2efe8', '#a3a7af', '#7d828c', '#17181c', '#ffb340'
-VOYANTS = ['#2fe36c'] * 8 + ['#ff3b30'] * 7 + ['#4a83ff'] * 7
+# the window, in units of 1/96 inch: a dock, a page beside it and, under the page, a card
+LARGEUR, HAUTEUR = 960, 564
+DOCK, PAGE, CARTE = (14, 0, 98, 550), (112, 0, 946, 432), (112, 446, 946, 550)
+HAUT_PAGE = 66  # where a page starts, under its title
+POCHETTE = 146, 72, 288  # the cover: left, top, side
+VOLUME = 820, 0, 96  # its line: left, -, width
+FOND = '#0c0e14'  # at the top of the window, and so its title bar's
+BLANC, CLAIR, AMBRE, ENCRE, DIRECT = '#ffffff', '#dad8de', '#ffc069', '#12141b', '#c4122f'
+VOYANTS = ['#30d158'] * 8 + ['#ff453a'] * 7 + ['#4a8cff'] * 7
 VERT = VOYANTS[0]
+TUILES = {'musique': ('#ff8a65', '#f2416b', '#b5179e', .55), 'radio': ('#ffd166', '#f8961e', '#f3622c', .45), 'reglages': ('#9aa3ad', '#7b858f', '#5d6670', .5)}
+# ecp.js's icons, on a grid of 48: lines, filled shapes, discs (x, y, radius), frames (a box and its radius)
+ICONES = {
+    'musique': ([[(19, 35), (19, 12), (38, 8), (38, 31)]], [], [(14, 35, 5), (33, 31, 5)]),
+    'radio': ([[(13, 17), (34, 8)], [(29, 25), (34, 25)], [(29, 32), (34, 32)]], [], [(18, 28.5, 5)], [(7, 17, 41, 40, 5)]),
+    'reglages': ([[(8, y), (40, y)] for y in (14, 24, 34)], [], [(17, 14, 4), (31, 24, 4), (21, 34, 4)]),
+    'prev': ([[(12, 11), (12, 37)]], [[(38, 11), (17, 24), (38, 37)]]),
+    'next': ([[(36, 11), (36, 37)]], [[(10, 11), (31, 24), (10, 37)]]),
+    'lecture': ([], [[(16, 10), (39, 24), (16, 38)]]),
+    'pause': ([], [[(14, 11), (18, 11), (18, 37), (14, 37)], [(30, 11), (34, 11), (34, 37), (30, 37)]]),
+    'son': ([[(32, 18), (33.6, 21), (34, 24), (33.6, 27), (32, 30)]], [[(9, 19), (16, 19), (25, 11), (25, 37), (16, 29), (9, 29)]]),
+    'gauche': ([[(29, 11), (16, 24), (29, 37)]],), 'droite': ([[(19, 11), (32, 24), (19, 37)]],),
+    'haut': ([[(8, 32), (24, 15), (40, 32)]],), 'coche': ([[(7, 25), (19, 36), (41, 11)]],)}
 LANGUES = {'fr': 'Français', 'en': 'English'}
 REGLAGE = inst.SAUVEGARDE.parent / 'langue.txt'  # the one chosen; it goes with the rest when the app is taken out of the game
-CHOIX = (ECRAN[2] - 12, ECRAN[1] + 12, 56, 28)  # the flag and its arrow: right, top, width, height
-LISTE = (CHOIX[1] + CHOIX[3] + 6, 160, 34, 6)  # under them, when open: top, width, height of a line, margin
 ANGLAIS = {
     'Recherche du jeu': 'Looking for the game', 'Installation': 'Installing', 'Désinstallation': 'Uninstalling', 'Téléchargement': 'Downloading',
     'Jeu introuvable': 'Game not found', 'Assetto Corsa EVO n’est pas dans tes jeux Steam.': 'Assetto Corsa EVO is not among your Steam games.',
     'Jeu illisible': 'Can’t read the game', 'Pas installé': 'Not installed', '{} voitures': '{} cars', 'Installé': 'Installed',
-    'EVO-CarPlay PC en marche': 'EVO-CarPlay PC is running', 'EVO-CarPlay PC arrêté': 'EVO-CarPlay PC has stopped',
+    'EVO-CarPlay PC arrêté': 'EVO-CarPlay PC has stopped',
     'EVO-CarPlay PC déjà ouvert dans une autre fenêtre': 'EVO-CarPlay PC is already open in another window',
     'À mettre à jour': 'Update needed', '{} écran à reposer': '{} screen to put back', '{} écrans à reposer': '{} screens to put back',
     'Version {} disponible': 'Version {} available', 'Nouvelle version prête': 'New version ready',
@@ -68,7 +82,10 @@ ANGLAIS = {
     'Ses fichiers sont inaccessibles : ferme le jeu, puis rouvre cette fenêtre.': 'Its files can’t be opened: close the game, then open this window again.',
     '{} écran pas installé : {}': '{} screen not installed: {}', '{} écrans pas installés : {}': '{} screens not installed: {}',
     '{} écran pas retiré : {}': '{} screen not removed: {}', '{} écrans pas retirés : {}': '{} screens not removed: {}',
-    'absente du jeu': 'not in the game', 'HUD du jeu': 'Game HUD', 'Journal': 'Log'}
+    'absente du jeu': 'not in the game', 'HUD du jeu': 'Game HUD', 'Journal': 'Log',
+    'Rien en lecture': 'Nothing playing', 'Radio': 'Radio', 'Réglages': 'Settings', 'Style': 'Style', 'Retirer du jeu': 'Remove from the game',
+    'EN DIRECT': 'LIVE', 'En direct': 'Live', 'En pause': 'Paused', 'Connexion': 'Connecting', 'Injoignable': 'Unavailable',
+    'Station injoignable': 'Station unavailable'}
 JOURNAL = Path(tempfile.gettempdir(), NOM + '.log')
 
 
@@ -87,8 +104,11 @@ def arrondi(w, h, r):
     return m.resize((w, h), Image.LANCZOS)
 
 
-def degrade(w, h, haut, bas):
-    return Image.composite(Image.new('RGB', (w, h), bas), Image.new('RGB', (w, h), haut), Image.linear_gradient('L').resize((w, h)))
+def uni(couleur, masque, alpha=1.0):
+    """One colour through that shape."""
+    im = Image.new('RGBA', masque.size, couleur)
+    im.putalpha(masque.point(lambda v: round(v * alpha)) if alpha < 1 else masque)
+    return im
 
 
 def chanson(ecp):
@@ -144,122 +164,209 @@ def montrer_journal():
 
 
 class Dessins:
-    """Everything drawn: the dash with its screen, the lights, the buttons. k = pixels per unit."""
+    """Everything drawn: the window's picture, and what lies on it. k = pixels per unit."""
 
     def __init__(self, k):
-        self.k, p = k, self.px
+        self.k = k
         self.marque = Image.open(ICI / 'marque.png').convert('RGBA')
-        w, h, plat = p(LARGEUR), p(HAUTEUR), p(PLAT)
-        self.planche = Image.new('RGB', (w, h), BAS)
-        self.planche.paste(degrade(w, plat, HAUT, BAS))
-        grain = Image.effect_noise((w, plat), 3).convert('RGB')  # soft-touch plastic; also hides the gradient's bands
-        self.planche.paste(ImageChops.add(self.planche.crop((0, 0, w, plat)), grain, 1, -128))
-        x0, y0, x1, y1 = map(p, BOITIER)
-        bw, bh = x1 - x0, y1 - y0
-        corps = degrade(bw, bh, '#777d89', '#24262b')  # its edge catches the light from above
-        e = max(1, p(1.4))
-        corps.paste(degrade(bw - 2 * e, bh - 2 * e, '#17181c', '#0a0b0d'), (e, e), arrondi(bw - 2 * e, bh - 2 * e, p(20) - e))
-        self.boitier = corps, arrondi(bw, bh, p(20)), (x0, y0)
-        tour = Image.new('L', (w, h))
-        tour.paste(self.boitier[1], (x0, y0))
-        self.ombre = ImageChops.offset(tour, 0, p(9)).filter(ImageFilter.GaussianBlur(p(12))).point(lambda v: v * 6 // 10)
-        self.lueur = tour.filter(ImageFilter.GaussianBlur(p(26))).point(lambda v: v * 8 // 10)
-        # both die out before the flat part, and the glow before the title bar
-        rampe = Image.new('L', (w, h))
-        rampe.paste(255, (0, 0, w, plat))
-        rampe.paste(ImageChops.invert(Image.linear_gradient('L').resize((w, p(18)))), (0, plat - p(18)))
-        self.ombre = ImageChops.multiply(self.ombre, rampe)
-        rampe.paste(Image.linear_gradient('L').resize((w, p(60))))
-        self.lueur = ImageChops.multiply(self.lueur, rampe)
 
     def px(self, v):
         return round(v * self.k)
 
-    def tableau(self, ecran, teinte=None):
-        """The whole window's picture with that on its screen; teinte: a picture whose colours light the dash around."""
-        im = self.planche.copy()
-        if teinte:
-            t = ImageEnhance.Color(teinte.resize((8, 5), Image.BOX).resize(im.size, Image.BICUBIC)).enhance(1.5)
-            im = Image.composite(ImageChops.screen(im, ImageEnhance.Brightness(t).enhance(.7)), im, self.lueur)
-        im.paste('#000000', mask=self.ombre)
-        corps, masque, coin = self.boitier
-        im.paste(corps, coin, masque)
-        x0, y0, x1, y1 = map(self.px, ECRAN)
-        im.paste(ecran, (x0, y0), arrondi(x1 - x0, y1 - y0, self.px(9)))
+    def aplat(self, w, h, r, couleur, alpha=1.0, bord=0.0, survol=False):
+        """A rounded plate one may see through; bord: how much of a white edge; survol: the mouse is on it."""
+        w, h, r = self.px(w), self.px(h), self.px(r)
+        im = uni(couleur, arrondi(w, h, r), alpha)
+        if survol:  # a white one darkens, the others light up
+            im.alpha_composite(uni('#000000' if couleur == BLANC else '#ffffff', arrondi(w, h, r), .09))
+        if bord:
+            tour = arrondi(w, h, r)
+            tour.paste(0, (1, 1), arrondi(w - 2, h - 2, r - 1))
+            im.alpha_composite(uni('#ffffff', tour, bord))
         return im
+
+    # ---------------- the window's picture
 
     def nuit(self):
-        """The car screen's own background (style A)."""
-        w, h = self.px(ECRAN[2] - ECRAN[0]), self.px(ECRAN[3] - ECRAN[1])
-        im = Image.new('RGB', (w, h), '#07080c')
-        r = Image.radial_gradient('L').resize((w * 2, h * 3), Image.BICUBIC).point(lambda v: max(0, 255 - v * 14 // 10))
-        im.paste('#22335a', (round(w * .8) - w, round(h * .1) - h * 3 // 2), r)
+        """Behind everything when nothing plays: the car screen's night, blue on one side, the mark's red on the other."""
+        w, h = self.px(LARGEUR), self.px(HAUTEUR)
+        im = Image.new('RGB', (w, h), FOND)
+        lueur = Image.radial_gradient('L').point(lambda v: max(0, 255 - v * 143 // 100))  # white at its corners only
+        for couleur, x, y, rx, ry in (('#2a427c', 787, 168, 620, 460), ('#6d2140', 250, 588, 560, 420)):
+            im.paste(couleur, (self.px(x - rx), self.px(y - ry)), lueur.resize((self.px(2 * rx), self.px(2 * ry)), Image.BICUBIC))
         return im
 
-    def accueil(self):
-        im = self.nuit()
-        c = self.px(118)
-        m = self.marque.resize((c, c), Image.LANCZOS)
-        im.paste(m, ((im.width - c) // 2, (im.height - c) // 2), m)
+    def flou(self, photo):
+        """Behind everything when a song plays: the upper part of its cover, blurred, and always about as dark: white reads on it."""
+        w, h = photo.size
+        im = photo.crop((round(w * .107), round(h * .037), round(w * .747), round(h * .413))).resize((120, 71), Image.LANCZOS)
+        im = ImageEnhance.Color(im.filter(ImageFilter.GaussianBlur(9))).enhance(1.35)
+        moyen, vif = ImageStat.Stat(im.convert('L')).mean[0], max(haut for _, haut in im.getextrema())
+        im = ImageEnhance.Brightness(im).enhance(min(1.5, 62 / max(1, moyen), 165 / max(1, vif)))
+        return im.resize((self.px(LARGEUR), self.px(HAUTEUR)), Image.BICUBIC)
+
+    def decor(self, photo, page, rangs=()):
+        """The window's picture: that background, panes of dark glass (one for the settings, rangs being how high each of its rows is), and
+        the cover on its page."""
+        im = self.flou(photo) if photo else self.nuit()
+        rampe = Image.linear_gradient('L').resize((im.width, self.px(114)))
+        im.paste(FOND, (0, 0), ImageChops.invert(rampe))  # the title bar's colour at the top
+        im = ImageChops.add(im, Image.effect_noise(im.size, 1.2).convert('RGB'), 1, -128)  # hides the bands of so soft a gradient
+        for x0, y0, x1, y1 in [DOCK, CARTE] + [(PAGE[0], HAUT_PAGE, PAGE[2], HAUT_PAGE + sum(rangs))] * bool(rangs):
+            im.paste(*self.verre(im, x0, y0, x1, y1))
+        for i in range(1, len(rangs)):
+            y = self.px(HAUT_PAGE + sum(rangs[:i]))
+            boite = self.px(PAGE[0] + 26), y, self.px(PAGE[2] - 26), y + 1
+            im.paste(Image.blend(im.crop(boite), Image.new('RGB', (boite[2] - boite[0], 1), '#ffffff'), .14), boite)
+        if page == 'musique' and photo:
+            x, y, c = POCHETTE
+            ombre = Image.new('L', im.size)
+            ombre.paste(arrondi(self.px(c), self.px(c), self.px(20)), (self.px(x), self.px(y + 22)))
+            im.paste('#000000', mask=ombre.filter(ImageFilter.GaussianBlur(self.px(24))).point(lambda v: v * 45 // 100))
+            im.paste(photo.resize((self.px(c),) * 2, Image.LANCZOS), (self.px(x), self.px(y)), arrondi(self.px(c), self.px(c), self.px(20)))
         return im
+
+    def verre(self, im, x0, y0, x1, y1):
+        """(that part of im seen through dark glass, its place, its shape)"""
+        boite = self.px(x0), self.px(y0), self.px(x1), self.px(y1)
+        w, h, r = boite[2] - boite[0], boite[3] - boite[1], self.px(28)
+        sombre = Image.blend(im.crop(boite), Image.new('RGB', (w, h), '#0a0c12'), .5)
+        bord = Image.blend(sombre, Image.new('RGB', (w, h), '#ffffff'), .1)
+        bord.paste(sombre.crop((1, 1, w - 1, h - 1)), (1, 1), arrondi(w - 2, h - 2, r - 1))
+        return bord, boite[:2], arrondi(w, h, r)
 
     def sans_pochette(self):
         """The note on its gradient, as the car's screen shows it."""
-        im = Image.composite(Image.new('RGB', (512, 512), '#5b3cc4'), Image.new('RGB', (512, 512), '#ff9a68'),
-                             Image.linear_gradient('L').rotate(45, Image.BICUBIC, True).crop((91, 91, 271, 271)).resize((512, 512)))
-        d, e = ImageDraw.Draw(im), 512 / 48 * .5
-        q = lambda *v: [c * e + 128 for c in v]
-        d.line(q(19, 35, 19, 12, 38, 8, 38, 31), fill='white', width=20, joint='curve')
-        for x, y in ((14, 35), (33, 31)):
-            d.ellipse(q(x - 6, y - 6, x + 6, y + 6), fill='white')
+        im = self.diagonale(512, '#ff9a68', '#f2416b', '#5b3cc4', .5)
+        im.paste(self.icone('musique', 230 / self.k), (141, 141), self.icone('musique', 230 / self.k))
         return im
 
-    def musique(self, photo):
-        """The song page, its texts and progress left out: those are the window's."""
-        im = self.nuit()
-        flou = photo.resize((im.width, im.width)).crop((0, (im.width - im.height) // 2, im.width, (im.width + im.height) // 2))
-        flou = ImageEnhance.Brightness(flou.filter(ImageFilter.GaussianBlur(self.px(40)))).enhance(.36)
-        im = Image.blend(im, flou, .8)
-        c, m = self.px(192), self.px(32)
-        ombre = Image.new('L', im.size)
-        ombre.paste(arrondi(c, c, self.px(10)), (m, m + self.px(6)))
-        im.paste('#000000', mask=ombre.filter(ImageFilter.GaussianBlur(self.px(12))).point(lambda v: v // 2))
-        im.paste(photo.resize((c, c), Image.LANCZOS), (m, m), arrondi(c, c, self.px(10)))
+    def enseigne(self, couleur):
+        """A station's cover: its colour, on which the window writes its name."""
+        return self.diagonale(512, melange(couleur, '#ffffff', .22), couleur, melange(couleur, '#000000', .35), .5)
+
+    # ---------------- on it
+
+    def logo(self):
+        return self.marque.resize((self.px(138),) * 2, Image.LANCZOS)
+
+    @staticmethod
+    def diagonale(n, a, b, c, milieu):
+        """A square going from a to c through b, at 155 degrees as the car's screen draws them."""
+        petit, k = Image.new('RGB', (32, 32)), .4226 + .9063
+        for y in range(32):
+            for x in range(32):
+                t = ((x - 15.5) * .4226 + (y - 15.5) * .9063) / 31 / k + .5
+                petit.putpixel((x, y), rgb(melange(a, b, t / milieu) if t < milieu else melange(b, c, (t - milieu) / (1 - milieu))))
+        return petit.resize((n, n), Image.BICUBIC)
+
+    def icone(self, nom, taille, couleur='#ffffff', epais=3.6):
+        lignes, pleins, disques, cadres = (*ICONES[nom], [], [], [])[:4]
+        n = self.px(taille)
+        m = Image.new('L', (n * 4, n * 4))
+        d, k = ImageDraw.Draw(m), n * 4 / 48
+        e = epais * k / 2
+        for points in lignes + [p + p[:2] for p in pleins]:
+            p = [(x * k, y * k) for x, y in points]
+            d.line(p, fill=255, width=round(2 * e), joint='curve')
+            for x, y in p:
+                d.ellipse((x - e, y - e, x + e, y + e), fill=255)
+        for points in pleins:
+            d.polygon([(x * k, y * k) for x, y in points], fill=255)
+        for x, y, r in disques:
+            d.ellipse([v * k for v in (x - r, y - r, x + r, y + r)], fill=255)
+        for x0, y0, x1, y1, r in cadres:
+            d.rounded_rectangle((x0 * k - e, y0 * k - e, x1 * k + e, y1 * k + e), r * k + e, outline=255, width=round(2 * e))
+        return uni(couleur, m.resize((n, n), Image.LANCZOS))
+
+    def poser_icone(self, im, *a):
+        i = self.icone(*a)
+        im.alpha_composite(i, ((im.width - i.width) // 2, (im.height - i.height) // 2))
         return im
 
-    def voyant(self, couleur, force, large=20, rayon=2.5):
+    def tuile(self, nom, actif, eteint, survol=False):
+        """An app of the dock: the one on show has a ring; eteint: not to be opened now."""
+        t, m, r = self.px(56), self.px(6), self.px(16)
+        im = Image.new('RGBA', (t + 2 * m, t + 2 * m))
+        if actif:
+            e = self.px(3)
+            im.paste('#ffffff', mask=arrondi(t + 2 * m, t + 2 * m, r + m))
+            im.paste('#14161e', (m - e, m - e), arrondi(t + 2 * e, t + 2 * e, r + e))
+        fond = self.diagonale(t, *TUILES[nom])
+        im.paste(ImageEnhance.Brightness(fond).enhance(1.1) if survol else fond, (m, m), arrondi(t, t, r))
+        self.poser_icone(im, nom, 32)
+        if eteint:
+            im.putalpha(im.getchannel('A').point(lambda v: v * 35 // 100))
+        return im
+
+    def rond(self, nom, taille, icone, couleur='', alpha=1.0, encre='#ffffff', survol=False):
+        """A round button; without a colour, only the mouse shows it is round."""
+        if couleur:
+            im = self.aplat(taille, taille, taille / 2, couleur, alpha, survol=survol)
+        else:
+            im = self.aplat(taille, taille, taille / 2, '#ffffff', .13 if survol else 0)
+        return self.poser_icone(im, nom, icone, encre)
+
+    def barre(self, w, part, poignee=False):
+        """A line filled up to part; poignee: with what it is moved by."""
+        im = Image.new('RGBA', (self.px(w) + 2 * self.px(8), self.px(18)))
+        m, h, y = self.px(8), self.px(6), (im.height - self.px(6)) // 2
+        ligne = arrondi(self.px(w), h, h / 2)
+        im.alpha_composite(uni('#ffffff', ligne, .28), (m, y))
+        plein = round(self.px(w) * part)
+        if plein:
+            blanc = uni('#ffffff', ligne)
+            im.paste(blanc.crop((0, 0, plein, h)), (m, y), ligne.crop((0, 0, plein, h)))
+        if poignee:
+            r = self.px(14)
+            im.alpha_composite(uni('#ffffff', arrondi(r, r, r / 2)), (max(0, min(im.width - r, m + plein - r // 2)), (im.height - r) // 2))
+        return im
+
+    def voyant(self, couleur, force):
         """A light: 0 off, 1 lit at rest, 2 full."""
-        w, h, m, r = self.px(large), self.px(8), self.px(14), self.px(rayon)
-        im = Image.new('RGBA', (w + 2 * m, h + 2 * m))
-        verre = Image.new('L', im.size)
+        w, h, m, r = self.px(12), self.px(26), self.px(14), self.px(6)
+        verre = Image.new('L', (w + 2 * m, h + 2 * m))
         verre.paste(arrondi(w, h, r), (m, m))
         if not force:
-            im.paste('#24272d', mask=verre)
-            return im
-        im.paste(couleur, (0, 0, *im.size))
-        halo = (.35, 1.1)[force - 1]
-        im.putalpha(verre.filter(ImageFilter.GaussianBlur(self.px(5))).point(lambda v: min(255, int(v * halo))))
-        coeur = degrade(w, h, melange(couleur, '#ffffff', (.0, .55)[force - 1]), couleur)
-        if force == 1:
-            coeur = ImageEnhance.Brightness(coeur).enhance(.72)
-        im.paste(coeur.convert('RGBA'), (m, m), arrondi(w, h, r))
+            return uni('#ffffff', verre, .16)
+        halo = (.55, 1.1)[force - 1]
+        im = uni(couleur, verre.filter(ImageFilter.GaussianBlur(self.px(5))).point(lambda v: min(255, int(v * halo))))
+        im.alpha_composite(uni(melange(couleur, '#ffffff', (0, .4)[force - 1]), verre))
         return im
 
-    def bouton(self, fond, arete, w=184, h=50, cadre=False):
-        """Drawn on the flat part of the dash, with room for the keyboard focus ring."""
-        p, m = self.px, self.px(5)
-        w, h = p(w), p(h)
-        im = Image.new('RGB', (w + 2 * m, h + 2 * m), BAS)
-        if cadre:
-            im.paste(IVOIRE, mask=arrondi(*im.size, p(15)))
-            e = p(2)
-            im.paste(BAS, (e, e), arrondi(im.width - 2 * e, im.height - 2 * e, p(13)))
-        im.paste(degrade(w, h, arete, fond), (m, m), arrondi(w, h, p(11)))
-        im.paste(fond, (m + 1, m + 1), arrondi(w - 2, h - 2, p(11) - 1))
+    def temoin(self):
+        return self.aplat(9, 9, 4.5, VERT)
+
+    def anneau(self, w, h, r):
+        """Around what the keyboard is on."""
+        m, e = 5, max(2, self.px(2.5))
+        dehors = arrondi(self.px(w + 2 * m), self.px(h + 2 * m), self.px(r + m))
+        dehors.paste(0, (e, e), arrondi(dehors.width - 2 * e, dehors.height - 2 * e, self.px(r + m) - e))
+        return uni('#ffffff', dehors)
+
+    def station(self, couleur, active, survol=False):
+        im = self.aplat(199.5, 110, 22, BLANC) if active else self.aplat(199.5, 110, 22, '#0a0c12', .5, .1, survol)
+        im.alpha_composite(self.aplat(46, 46, 13, couleur), (self.px(14), self.px(32)))
+        return im
+
+    def style(self, lequel, choisi, survol=False):
+        """A tiny screen of each style, to pick one from."""
+        im = self.aplat(152, 84, 20, '#ffffff', .1, survol=survol)
+        if choisi:
+            tour = arrondi(im.width, im.height, self.px(20))
+            tour.paste(0, (self.px(2),) * 2, arrondi(im.width - 2 * self.px(2), im.height - 2 * self.px(2), self.px(18)))
+            im.alpha_composite(uni('#ffffff', tour))
+        blocs = [(6, 6, 13, 48, 5, '#3a4150')] if lequel == 'a' else [(6, 6, 51, 34, 6, '#8ab4f8'), (62, 6, 28, 34, 6, '#3a4150'), (6, 45, 84, 9, 4, '#3a4150')]
+        im.alpha_composite(self.aplat(96, 60, 11, '#10131b'), (self.px(12), self.px(12)))
+        for x, y, w, h, r, c in blocs:
+            im.alpha_composite(self.aplat(w, h, r, c), (self.px(12 + x), self.px(12 + y)))
+        if lequel == 'a':
+            w, h = self.px(66), self.px(48)
+            im.paste(self.diagonale(w, '#ff8a65', '#da5081', '#b5179e', .5).resize((w, h)), (self.px(36), self.px(18)), arrondi(w, h, self.px(6)))
         return im
 
     def drapeau(self, langue):
-        w, h = 480, 320
+        w, h = 540, 360
         im = Image.new('RGB', (w, h), '#ffffff' if langue == 'fr' else '#012169')
         d = ImageDraw.Draw(im)
         if langue == 'fr':
@@ -278,77 +385,31 @@ class Dessins:
             for couleur, e in (('#ffffff', 5 * u), ('#c8102e', 3 * u)):
                 d.rectangle((w / 2 - e, 0, w / 2 + e, h), fill=couleur)
                 d.rectangle((0, h / 2 - e, w, h / 2 + e), fill=couleur)
-        w, h = self.px(24), self.px(16)
+        w, h = self.px(27), self.px(18)
         im = im.resize((w, h), Image.LANCZOS).convert('RGBA')
-        im.putalpha(arrondi(w, h, self.px(3)))
+        im.putalpha(arrondi(w, h, self.px(4)))
         return im
 
-    def trait(self, im, points, epais=1.8):
-        """A line through points, drawn four times as large."""
-        m = Image.new('L', (im.width * 4, im.height * 4))
-        d, k = ImageDraw.Draw(m), self.k * 4
-        points = [(x * k, y * k) for x, y in points]
-        d.line(points, fill=255, width=round(epais * k), joint='curve')
-        for x, y in points:
-            r = epais * k / 2
-            d.ellipse((x - r, y - r, x + r, y + r), fill=255)
-        im.paste(IVOIRE, mask=m.resize(im.size, Image.LANCZOS))
-
-    def choix(self, langue, dessus, cadre):
-        """The flag and its arrow, on the window's screen; cadre: the keyboard is on them."""
-        p, (_, _, w, h) = self.px, CHOIX
-        im = Image.new('RGBA', (p(w), p(h)), IVOIRE)
-        im.putalpha(arrondi(*im.size, p(9)).point(lambda v: v * (255 if cadre else 60 if dessus else 32) // 255))
-        if cadre:
-            e = p(2)
-            im.paste('#24272d', (e, e), arrondi(im.width - 2 * e, im.height - 2 * e, p(9) - e))
-        im.alpha_composite(self.drapeau(langue), (p(9), p(6)))
-        self.trait(im, [(39.5, 12), (43.5, 16), (47.5, 12)])
+    def choix(self, langue, survol=False):
+        """The flag and its arrow, at the foot of the dock."""
+        im = self.aplat(64, 44, 14, '#ffffff', .13, survol=survol)
+        im.alpha_composite(self.drapeau(langue), (self.px(10), self.px(13)))
+        im.alpha_composite(self.icone('haut', 11, epais=8), (self.px(43), self.px(17)))
         return im
 
-    def liste(self, langue, vise):
-        """The open list: a flag per line, a tick on the language in use, vise lit; the names are the window's."""
-        p, (_, w, ligne, m) = self.px, LISTE
-        im = Image.new('RGBA', (p(w), p(2 * m + ligne * len(LANGUES))), '#454a55')
-        im.putalpha(arrondi(*im.size, p(11)))
-        im.paste('#1b1d23', (1, 1), arrondi(im.width - 2, im.height - 2, p(11) - 1))
-        for i, l in enumerate(LANGUES):
-            y = m + ligne * i
-            if l == vise:
-                im.paste('#343841', (p(m), p(y)), arrondi(p(w - 2 * m), p(ligne), p(7)))
-            im.alpha_composite(self.drapeau(l), (p(m + 9), p(y + 9)))
-            if l == langue:
-                self.trait(im, [(w - 28, y + 17), (w - 24.5, y + 20.5), (w - 17, y + 13)])
+    def liste(self):
+        return self.aplat(196, 14 + 46 * len(LANGUES), 20, '#232733', bord=.16)
+
+    def ligne(self, langue, choisie, survol=False):
+        """A language of the open list, ticked when in use; its name is the window's."""
+        im = self.aplat(182, 46, 14, '#ffffff', .13 if choisie else 0, survol=survol)
+        im.alpha_composite(self.drapeau(langue), (self.px(13), self.px(14)))
+        if choisie:
+            im.alpha_composite(self.icone('coche', 18, epais=6), (self.px(150), self.px(14)))
         return im
 
 
-class Bouton(tk.Label):
-    """A drawn button, for the mouse and the keyboard (Tab, Space, Enter); teinte: 'clair', 'sombre' or 'rouge'. Not a
-    tk.Button: Windows draws a dotted frame over that one's focus ring."""
-    FACES = {'clair': ('#f2efe8', '#ffffff', ENCRE), 'sombre': ('#33363d', '#50545e', IVOIRE), 'rouge': ('#d9362c', '#ff7a70', '#ffffff')}
-    images = {}
-
-    def __init__(self, fenetre, dessins, police, action):
-        super().__init__(fenetre, compound='center', bd=0, highlightthickness=0, padx=0, pady=0, bg=BAS, cursor='hand2', font=police, takefocus=1)
-        self.dessins, self.teinte, self.dessus, self.cadre = dessins, 'clair', False, False
-        for ev, a, v in (('<Enter>', 'dessus', True), ('<Leave>', 'dessus', False), ('<FocusIn>', 'cadre', True), ('<FocusOut>', 'cadre', False)):
-            self.bind(ev, lambda e, a=a, v=v: (setattr(self, a, v), self.peindre()))
-        self.bind('<ButtonRelease-1>', lambda e: self.dessus and action())
-        for ev in ('<space>', '<Return>'):
-            self.bind(ev, lambda e: action())
-
-    def peindre(self):
-        cle = self.teinte, self.dessus, self.cadre
-        fond, arete, encre = self.FACES[self.teinte]
-        if cle not in self.images:
-            f = melange(fond, '#ffffff', .1 if self.teinte != 'clair' else 1) if self.dessus else fond
-            self.images[cle] = ImageTk.PhotoImage(self.dessins.bouton(f, arete, cadre=self.cadre))
-        self.config(image=self.images[cle], fg=encre)
-
-    def montrer(self, texte, teinte):
-        self.teinte = teinte
-        self.config(text=texte)
-        self.peindre()
+Zone = collections.namedtuple('Zone', 'boite action item repos vif rayon')  # a place to click: its box, what it does, its item and its two pictures
 
 
 class Fenetre:
@@ -361,67 +422,52 @@ class Fenetre:
         r.resizable(False, False)
         r.protocol('WM_DELETE_WINDOW', self.fermer)
         r.protocol('WM_SAVE_YOURSELF', self.quitter)  # Windows is shutting down: the player's sound is put back first
-        self.d = d = Dessins(r.winfo_fpixels('1i') / 96)
+        # never larger than the screen, whatever Windows' scale
+        self.d = d = Dessins(min(r.winfo_fpixels('1i') / 96, (r.winfo_screenwidth() - 40) / LARGEUR, (r.winfo_screenheight() - 110) / HAUTEUR))
         p = d.px
         r.geometry(f'{p(LARGEUR)}x{p(HAUTEUR)}+{(r.winfo_screenwidth() - p(LARGEUR)) // 2}+{(r.winfo_screenheight() - p(HAUTEUR)) // 3}')
         self.file, self.sonnette = queue.Queue(), sonnette
         self.jeu, self.occupe, self.erreur, self.poses, self.fichiers = None, None, '', 0, ''
         self.pc, self.arret, self.apres, self.ailleurs, self.prevenu = None, threading.Event(), 0, False, False
-        self.cle, self.retrait, self.demande, self.joue, self.regard = None, None, 0, False, 0
+        self.retrait, self.demande, self.joue, self.regard = None, 0, False, 0
         self.nouvelle, self.relance, self.bilan = None, False, ''
+        # on show: the page, that of the stations, the list of languages; s: what the PC part says; vif: until when it is asked often
+        self.page, self.feuille, self.depliee, self.visible, self.s, self.style, self.vif = 'musique', 0, False, False, {}, 'a', 0
+        self.titre, self.detail, self.couleur, self.temoin, self.action, self.retirable = '', '', CLAIR, False, '', False
+        self.cle, self.decor, self.photo_lue, self.voulu = None, None, ('', None), (0, 0)  # voulu: the volume just asked for, and until when it is shown
+        self.zones, self.photos, self.souris, self.survol, self.appui, self.cadre = {}, {}, None, None, None, None
 
-        police = lambda nom, taille: tkinter.font.Font(family=nom, size=-p(taille))
-        self.polices = {'titre': police('Segoe UI Semibold', 29), 'artiste': police('Segoe UI', 19)}
-        self.c = c = tk.Canvas(r, width=p(LARGEUR), height=p(HAUTEUR), highlightthickness=0, bd=0, bg=BAS)
+        connues = set(tkinter.font.families())
+        famille = lambda *noms: next((n for n in noms if n in connues), 'Segoe UI')
+        grand, texte = famille('Segoe UI Variable Display'), famille('Segoe UI Variable Text')
+        demi = famille('Segoe UI Variable Text Semibold', 'Segoe UI Semibold')
+        self.polices = {nom: tkinter.font.Font(family=f, size=-p(taille), weight=gras) for nom, f, taille, gras in (
+            ('titre 1', grand, 42, 'bold'), ('titre 2', grand, 34, 'bold'), ('titre 3', grand, 27, 'bold'), ('page', grand, 30, 'bold'), ('etat', grand, 23, 'bold'),
+            ('artiste', texte, 20, 'normal'), ('ligne', texte, 18, 'normal'), ('petit', texte, 14, 'normal'), ('temps', texte, 13, 'normal'),
+            ('heure', demi, 18, 'normal'), ('bouton', demi, 16, 'normal'), ('source', demi, 14, 'normal'), ('direct', demi, 13, 'normal'), ('lettre', texte, 20, 'bold'))}
+        self.c = c = tk.Canvas(r, width=p(LARGEUR), height=p(HAUTEUR), highlightthickness=0, bd=0, bg=FOND)
         c.pack()
-        self.image = d.tableau(Image.new('RGB', (p(ECRAN[2] - ECRAN[0]), p(ECRAN[3] - ECRAN[1])), '#000000'))
+        self.image = Image.new('RGB', (p(LARGEUR), p(HAUTEUR)), FOND)
         self.fond = ImageTk.PhotoImage(self.image)
         c.create_image(0, 0, image=self.fond, anchor='nw')
         self.lampes = {(v, f): ImageTk.PhotoImage(d.voyant(v, f)) for v in set(VOYANTS) for f in (0, 1, 2)}
-        x, y = (BOITIER[0] + BOITIER[2] - 21 * 28 - 2 * 14) / 2, (BOITIER[1] + ECRAN[1]) / 2 + 1
-        self.voyants = [c.create_image(p(x + 28 * i + 14 * ((i > 7) + (i > 14))), p(y), image=self.lampes[v, 0]) for i, v in enumerate(VOYANTS)]
-        x, y = ECRAN[0] + 254, ECRAN[1]
-        t = lambda dx, dy, anchor, font: c.create_text(p(x + dx), p(y + dy), anchor=anchor, font=font, fill='#0b0d14')
-        temps = police('Segoe UI', 14)
-        self.textes = {'titre': (t(0, 62, 'nw', self.polices['titre']), '#ffffff'), 'artiste': (t(1, 104, 'nw', self.polices['artiste']), '#c6cad2'),
-                       'passe': (t(1, 176, 'nw', temps), '#c6cad2'), 'reste': (t(398, 176, 'ne', temps), '#c6cad2')}
-        self.barre = arrondi(p(398), p(5), p(2.5))
-        self.jauge = c.create_image(p(x), p(y + 162), anchor='nw')
-        self.titre = c.create_text(p(28), p(352), anchor='nw', font=police('Bahnschrift SemiBold', 27), fill=IVOIRE)
-        self.lien = c.create_text(p(28), p(417), anchor='nw', font=police('Bahnschrift', 13), fill=DISCRET)
-        self.detail = c.create_text(p(28), p(389), anchor='nw', font=police('Bahnschrift', 16), fill=GRIS)
-        self.vert = ImageTk.PhotoImage(d.voyant(VERT, 2, 8, 4))
-        self.temoin = c.create_image(p(33), p(400), state='hidden', image=self.vert)
-        gros = police('Bahnschrift SemiBold', 17)
-        self.boutons = [Bouton(r, d, gros, a) for a in (self.installer, self.desinstaller)]
-        self.places = [c.create_window(p(741 - 196 * i), p(347), anchor='ne', window=b, state='hidden') for i, b in enumerate(self.boutons)]
-
+        self.voyants = [c.create_image(0, 0, image=self.lampes[v, 0]) for v in VOYANTS]
+        for ev, f in (('<Motion>', self.viser), ('<Leave>', self.viser), ('<Button-1>', self.appuyer), ('<B1-Motion>', self.glisser), ('<ButtonRelease-1>', self.lacher)):
+            c.bind(ev, f)
+        for ev, f in (('<Tab>', lambda e: self.suivante(1)), ('<Shift-Tab>', lambda e: self.suivante(-1)), ('<space>', lambda e: self.agir(self.cadre)),
+                      ('<Return>', lambda e: self.agir(self.cadre)), ('<Escape>', lambda e: self.deplier(False)), ('<Left>', lambda e: self.pousser(-5)),
+                      ('<Right>', lambda e: self.pousser(5)), ('<FocusOut>', lambda e: self.deplier(False)), ('<Map>', lambda e: setattr(self, 'visible', True)),
+                      ('<Unmap>', lambda e: setattr(self, 'visible', False))):
+            r.bind(ev, f)
         self.langue = ecp_pc.LANGUE = langue_gardee()
-        self.vise, self.depliee, self.cadre, self.photos = None, False, False, {}
-        (droite, haut), (y, large, ligne, m) = CHOIX[:2], LISTE
-        self.choix = c.create_image(p(droite), p(haut), anchor='ne')
-        self.liste = [c.create_image(p(droite), p(y), anchor='ne')] + [
-            c.create_text(p(droite - large + m + 43), p(y + m + ligne * (i + .5) - 1), anchor='w', text=nom, font=police('Bahnschrift', 16), fill=IVOIRE)
-            for i, nom in enumerate(LANGUES.values())]
-        c.bind('<Motion>', lambda e: self.viser(self.dessous(e)))
-        c.bind('<Leave>', lambda e: self.deplier(False))
-        c.bind('<ButtonRelease-1>', lambda e: self.choisir(self.dessous(e)))
-        touches = tk.Frame(r, width=1, height=1, bg=HAUT, takefocus=1)  # what is drawn can't have the keyboard: this can, after the buttons
-        touches.place(x=0, y=0)
-        for ev in ('<space>', '<Return>', '<Up>', '<Down>', '<Escape>'):
-            touches.bind(ev, self.clavier)
-        for ev, v in (('<FocusIn>', True), ('<FocusOut>', False)):
-            touches.bind(ev, lambda e, v=v: (setattr(self, 'cadre', v), self.deplier(False)))
-        r.bind('<FocusOut>', lambda e: self.deplier(False))
-        self.deplier(False)
 
         r.update_idletasks()
         barre = int(r.wm_frame(), 16)
         teinte = lambda s: ctypes.c_int(int(s[5:7] + s[3:5] + s[1:3], 16))
-        for attribut, v in ((20, ctypes.c_int(1)), (35, teinte(HAUT)), (36, teinte(IVOIRE))):  # Windows 11: the title bar is part of the dash
+        for attribut, v in ((20, ctypes.c_int(1)), (35, teinte(FOND)), (36, teinte(CLAIR))):  # Windows 11: the title bar goes on into the window
             ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(barre), attribut, ctypes.byref(v), 4)
 
-        ecp_pc.dire, ecp_pc.jeu_ouvert = self.entendre, lambda: self.joue
+        ecp_pc.dire, ecp_pc.jeu_ouvert, ecp_pc.regardee = self.entendre, lambda: self.joue, lambda: self.visible
         self.icone = pystray.Icon(NOM, Image.open(ICI / 'icone.ico'), NOM, pystray.Menu(
             pystray.MenuItem(lambda _: self.tr('Ouvrir'), lambda: self.file.put((self.ouvrir,)), default=True),
             pystray.MenuItem(lambda _: self.tr('Journal'), montrer_journal),
@@ -430,9 +476,9 @@ class Fenetre:
         threading.Thread(target=self.ecouter, daemon=True).start()
         r.attributes('-alpha', 0)  # Windows shows a new window blank before its first picture
         self.ouvrir()
+        self.tic()
         r.update()
         r.attributes('-alpha', 1)
-        self.fondre(d.tableau(d.accueil()), .6)
         self.balayer(list(range(0, N + 1)) + list(range(N, -1, -1)))
         if suite:
             self.travailler('installer')
@@ -445,61 +491,364 @@ class Fenetre:
     def tr(self, texte):
         return ANGLAIS.get(texte, texte) if self.langue == 'en' else texte
 
-    def dessous(self, e):
-        """What is at that point: 'choix' (the flag and its arrow), a language of the open list, 'journal' (its link) or None."""
-        x0, y0, x1, y1 = self.c.bbox(self.lien)
-        if x0 - 6 <= e.x <= x1 + 6 and y0 - 4 <= e.y <= y1 + 6:
-            return 'journal'
-        x, y = CHOIX[0] - e.x / self.d.k, e.y / self.d.k
-        if 0 <= x <= CHOIX[2] and 0 <= y - CHOIX[1] <= CHOIX[3]:
-            return 'choix'
-        n = (y - LISTE[0] - LISTE[3]) // LISTE[2]
-        return list(LANGUES)[int(n)] if self.depliee and 0 <= x <= LISTE[1] and 0 <= n < len(LANGUES) else None
-
-    def viser(self, quoi):
-        def photo(nom, *a):
-            if (nom, *a) not in self.photos:
-                self.photos[nom, *a] = ImageTk.PhotoImage(getattr(self.d, nom)(*a))
-            return self.photos[nom, *a]
-        self.vise = quoi
-        self.c.itemconfig(self.choix, image=photo('choix', self.langue, self.depliee or quoi == 'choix', self.cadre))
-        self.c.itemconfig(self.liste[0], image=photo('liste', self.langue, quoi if quoi in LANGUES else None))
-        self.c.itemconfig(self.lien, fill=IVOIRE if quoi == 'journal' else DISCRET)
-        self.c.config(cursor='hand2' if quoi else '')
-
-    def deplier(self, oui):
-        self.depliee = oui
-        for item in self.liste:
-            self.c.itemconfig(item, state='normal' if oui else 'hidden')
-        self.viser(self.vise if oui else None)
-
-    def choisir(self, quoi):
-        """A click: the flag opens the list or closes it, a language is taken, anything else closes."""
-        if quoi in LANGUES:
-            self.langue = ecp_pc.LANGUE = quoi
-            self.garder_langue()
-            self.icone.update_menu()
-            self.ecrire()
-        elif quoi == 'journal':
-            montrer_journal()
-        self.deplier(quoi == 'choix' and not self.depliee)
+    def parler(self, langue):
+        self.langue, self.depliee = langue, False
+        ecp_pc.LANGUE = langue
+        self.garder_langue()
+        self.icone.update_menu()
+        self.ecrire()
 
     def garder_langue(self):
         with contextlib.suppress(OSError):
             REGLAGE.parent.mkdir(parents=True, exist_ok=True)
             REGLAGE.write_text(self.langue, encoding='utf-8')
 
-    def clavier(self, e):
-        noms = list(LANGUES)
-        if e.keysym == 'Escape':
+    def deplier(self, oui):
+        if oui != self.depliee:
+            self.depliee = oui
+            self.tic()
+
+    # the mouse and the keyboard
+
+    def dessous(self):
+        """The zone the mouse is on, the last drawn first; with the list open, there is only the list."""
+        x, y = self.souris or (-1, -1)
+        for nom, z in reversed(self.zones.items()):
+            if z.boite[0] <= x <= z.boite[2] and z.boite[1] <= y <= z.boite[3]:
+                return nom if not self.depliee or nom in (*LANGUES, 'langue') else None
+        return None
+
+    def viser(self, e=None):
+        """What is under the mouse lights up; without an event, the window was just drawn again."""
+        if e:
+            self.souris = None if e.type == tk.EventType.Leave else (e.x / self.d.k, e.y / self.d.k)
+        nom = self.dessous()
+        if e and nom == self.survol:
+            return
+        for n, vif in ((self.survol, False), (nom, True)):
+            z = self.zones.get(n)
+            if z and z.item:
+                self.c.itemconfig(z.item, image=self.photo(*(z.vif if vif else z.repos)))
+        self.survol = nom
+        self.c.config(cursor='hand2' if nom else '')
+        if 'volume' in self.zones:
+            self.peindre_volume()
+
+    def appuyer(self, e):
+        self.viser(e)
+        self.appui, self.cadre = self.survol, None
+        if self.appui == 'volume':
+            self.regler(self.souris[0])
+        elif not self.appui:
             self.deplier(False)
-        elif not self.depliee:
-            self.deplier(True)
-            self.viser(self.langue)
-        elif e.keysym in ('Up', 'Down'):
-            self.viser(noms[(noms.index(self.vise) + (1 if e.keysym == 'Down' else -1)) % len(noms)] if self.vise in noms else self.langue)
+
+    def glisser(self, e):
+        if self.appui == 'volume':
+            self.regler(e.x / self.d.k)
+
+    def lacher(self, e):
+        self.viser(e)
+        if self.appui and self.survol == self.appui:
+            self.agir(self.appui)
+        self.appui = None
+
+    def agir(self, nom):
+        z = self.zones.get(nom)
+        if z and z.action:
+            z.action()
+            self.tic()
+
+    def suivante(self, sens):
+        noms = [n for n in self.zones if not self.depliee or n in (*LANGUES, 'langue')]
+        if noms:
+            self.cadre = noms[(noms.index(self.cadre) + sens) % len(noms) if self.cadre in noms else 0 if sens > 0 else -1]
+            self.tic()
+        return 'break'
+
+    # what the PC part is asked, in the words of the car's screen
+
+    def ordonner(self, ligne):
+        ecp_pc.FENETRE.put(ligne)
+        self.vif = time.monotonic() + 2
+
+    def niveau(self):
+        """The volume of what plays, from 0 to 100, the one just asked for first; None when it can't be reached."""
+        v = (self.s.get('radio') or self.s).get('vol')
+        return v if v is None or time.monotonic() > self.voulu[1] else self.voulu[0]
+
+    def regler(self, x):
+        self.demander(round(min(max((x - VOLUME[0]) / VOLUME[2], 0), 1) * 20) * 5)
+
+    def pousser(self, pas):
+        if self.cadre == 'volume' and self.niveau() is not None:
+            self.demander(min(100, max(0, self.niveau() + pas)))
+
+    def demander(self, v):
+        if v != self.niveau():
+            self.ordonner(f'{"radio" if self.s.get("radio") else "media"} vol={v}')
+            self.voulu = v, time.monotonic() + 1.5
+            self.peindre_volume()
+
+    # the window's picture
+
+    def photo(self, nom, *a):
+        if (nom, *a) not in self.photos:
+            self.photos[nom, *a] = ImageTk.PhotoImage(getattr(self.d, nom)(*a))
+        return self.photos[nom, *a]
+
+    def zone(self, nom, x, y, w, h, action, *dessin, rayon=14):
+        """A place to click, w by h around its picture, which is another one under the mouse."""
+        item = dessin and self.c.create_image(self.d.px(x + w / 2), self.d.px(y + h / 2), image=self.photo(*dessin), tags='vif')
+        self.zones[nom] = Zone((x, y, x + w, y + h), action, item, dessin, (*dessin, True), rayon)
+
+    def dire(self, x, y, texte, police, couleur=BLANC, ancre='w', **k):
+        return self.c.create_text(self.d.px(x), self.d.px(y), text=texte, font=self.polices[police], fill=couleur, anchor=ancre, tags='vif', **k)
+
+    def large(self, texte, police):
+        return self.polices[police].measure(texte) / self.d.k
+
+    def couper(self, texte, police, large, n=1):
+        """texte on n lines at most, an ellipsis at the end of the last one if it doesn't fit."""
+        lignes, reste = [], ' '.join(texte.split())
+        while reste and len(lignes) < n:
+            i = len(reste)
+            while self.large(reste[:i], police) > large:
+                i -= 1
+            if i < len(reste) and len(lignes) == n - 1:
+                while i and self.large(reste[:i].rstrip() + '…', police) > large:
+                    i -= 1
+                lignes.append(reste[:i].rstrip() + '…')
+                break
+            mot = reste.rfind(' ', 0, i + 1) if i < len(reste) else -1  # between two words, if there are two
+            i = mot if mot > 0 else i
+            lignes.append(reste[:i])
+            reste = reste[i:].lstrip()
+        return lignes
+
+    def tic(self):
+        """The window as things are now, drawn again only when something in it changed."""
+        self.s = chanson(inst.ECP)
+        if self.s.get('art') and self.s['art'] != self.photo_lue[0] and (photo := pochette(inst.ECP, self.s['art'])):
+            self.photo_lue = self.s['art'], photo
+        if self.page == 'reglages':
+            try:
+                self.style = 'b' if json.loads((inst.ECP / 'choix.json').read_text(encoding='utf-8')).get('style') == 'b' else 'a'
+            except (OSError, ValueError, AttributeError):
+                self.style = 'a'
+        s, r = self.s, self.s.get('radio') or {}
+        cle = (self.page, self.feuille, self.depliee, self.langue, self.titre, self.detail, self.couleur, self.temoin, self.action, self.retirable, bool(self.retrait),
+               inst.ECP.is_dir(), self.cadre, self.style, self.photo_lue[0], self.niveau() is None, bool(s.get('dur')),
+               *(s.get(x) for x in ('title', 'artist', 'art', 'playing', 'lecteur')),
+               *(r.get(x) for x in ('id', 'title', 'playing', 'live', 'down')))
+        if cle != self.cle:
+            self.cle = cle
+            self.peindre()
+        self.minuter()
+
+    def peindre(self):
+        absent = not inst.ECP.is_dir()  # no PC part then: nothing to play, no style to pick
+        if absent and self.page == 'radio':
+            self.page = 'musique'
+        s, r = self.s, self.s.get('radio')
+        if r:
+            quoi, photo = r['id'], lambda: self.d.enseigne(radio.STATIONS[r['id']][1])
+        elif s.get('title'):
+            quoi = s['art'] if s['art'] == self.photo_lue[0] else ''
+            photo = lambda: self.photo_lue[1] if quoi else self.d.sans_pochette()
         else:
-            self.choisir(self.vise)
+            quoi, photo = None, lambda: None
+        rangs = [('Style', 128)] * (not absent) + [('Journal', 86)] + [('Retirer du jeu', 86)] * self.retirable
+        decor = self.page, quoi, len(rangs) if self.page == 'reglages' else 0
+        if decor != self.decor:
+            fondu = self.decor and self.decor[0] == self.page and self.decor[1] != quoi
+            self.decor = decor
+            self.fondre(self.d.decor(photo(), self.page, [h for _, h in rangs] if self.page == 'reglages' else ()), .35 if fondu else 0)
+        self.c.delete('vif')
+        self.zones = {}
+        self.dock(absent)
+        {'musique': self.page_musique, 'radio': self.page_radio, 'reglages': lambda: self.page_reglages(rangs)}[self.page]()
+        self.carte()
+        if self.depliee:
+            self.langues()
+        z = self.zones.get(self.cadre)
+        if z:
+            x0, y0, x1, y1 = z.boite
+            self.c.create_image(self.d.px((x0 + x1) / 2), self.d.px((y0 + y1) / 2), image=self.photo('anneau', x1 - x0, y1 - y0, z.rayon), tags='vif')
+        self.viser()
+
+    def dock(self, absent):
+        self.heure = self.dire(56, 29, '', 'heure', ancre='center')
+        for i, nom in enumerate(TUILES):
+            eteint = absent and nom == 'radio'
+            dessin = 'tuile', nom, nom == self.page, eteint
+            if eteint:
+                self.c.create_image(self.d.px(56), self.d.px(90 + 72 * i), image=self.photo(*dessin), tags='vif')
+            else:
+                self.zone(nom, 28, 62 + 72 * i, 56, 56, lambda nom=nom: setattr(self, 'page', nom), *dessin, rayon=16)
+        self.zone('langue', 24, 491, 64, 44, lambda: self.deplier(not self.depliee), 'choix', self.langue)
+
+    def page_musique(self):
+        s, r, x = self.s, self.s.get('radio'), POCHETTE[0] + POCHETTE[2] + 40
+        self.temps, large = None, PAGE[2] - 30 - x
+        if not r and not s.get('title'):
+            self.c.create_image(self.d.px((PAGE[0] + PAGE[2]) / 2), self.d.px(174), image=self.photo('logo'), tags='vif')
+            self.dire((PAGE[0] + PAGE[2]) / 2, 292, self.tr('Rien en lecture') if inst.ECP.is_dir() else NOM, 'titre 2', ancre='center')
+            return
+        if r:
+            nom = radio.STATIONS[r['id']][0]
+            source, titre = 'Radio', self.tr('Station injoignable') if r['down'] else r['title'] or nom
+            artiste = nom if r['down'] or r['title'] else ''
+            self.dire(POCHETTE[0] + POCHETTE[2] / 2, POCHETTE[1] + POCHETTE[2] / 2, nom, 'titre 2', ancre='center', width=self.d.px(250), justify='center')
+        else:
+            source, titre, artiste = s.get('lecteur') or '', s['title'], s['artist']
+        police, haut = next(((p, h) for p, h in (('titre 1', 48), ('titre 2', 42)) if self.large(titre, p) <= large), ('titre 3', 34))
+        lignes = self.couper(titre, police, large, 2)
+        duree = not r and s.get('dur') or 0
+        y = 216 - (28 + haut * len(lignes) + (32 if artiste else 0) + 59 + 84) / 2  # all of it, in the middle of the cover's height
+        self.dire(x, y + 10, source, 'source', CLAIR)
+        for i, ligne in enumerate(lignes):
+            self.dire(x, y + 28 + haut * (i + .5), ligne, police)
+        y += 28 + haut * len(lignes)
+        if artiste:
+            self.dire(x + 1, y + 18, self.couper(artiste, 'artiste', large)[0], 'artiste', CLAIR)
+            y += 32
+        if r:
+            self.c.create_image(self.d.px(x), self.d.px(y + 24), anchor='nw', tags='vif',
+                                image=self.photo('aplat', self.large(self.tr('EN DIRECT'), 'direct') + 24, 28, 9, '#e5372e' if r['live'] else '#5d6270'))
+            self.dire(x + 12, y + 38, self.tr('EN DIRECT'), 'direct')
+        elif duree:
+            barre = self.c.create_image(self.d.px(x - 8), self.d.px(y + 29), anchor='w', tags='vif')
+            self.temps = barre, self.dire(x, y + 50, '', 'temps', CLAIR), self.dire(x + large, y + 50, '', 'temps', CLAIR, 'e'), duree
+        y, mot = y + 59 + 16 + 34, 'radio' if r else 'media'
+        joue = r['playing'] if r else s['playing']
+        self.zone('prev', x, y - 26, 52, 52, lambda: self.ordonner(mot + ' prev'), 'rond', 'prev', 52, 30, '', 1.0, BLANC, rayon=26)
+        self.zone('lire', x + 66, y - 34, 68, 68, lambda: self.ordonner(mot + ' toggle'), 'rond', 'pause' if joue else 'lecture', 68, 32, BLANC, 1.0, '#14161d', rayon=34)
+        self.zone('next', x + 148, y - 26, 52, 52, lambda: self.ordonner(mot + ' next'), 'rond', 'next', 52, 30, '', 1.0, BLANC, rayon=26)
+        if self.niveau() is not None:
+            self.c.create_image(self.d.px(VOLUME[0] - 22), self.d.px(y), image=self.photo('icone', 'son', 24), tags='vif')
+            self.volume = self.c.create_image(self.d.px(VOLUME[0] - 8), self.d.px(y), anchor='w', tags='vif')
+            self.zone('volume', VOLUME[0] - 8, y - 16, VOLUME[2] + 16, 32, None, rayon=10)
+
+    def peindre_volume(self):
+        v = self.niveau()
+        if v is not None:
+            self.c.itemconfig(self.volume, image=self.photo('barre', VOLUME[2], v / 100, 'volume' in (self.survol, self.appui)))
+
+    def entete(self, titre):
+        self.dire(PAGE[0] + 10, 27, self.tr(titre), 'page')
+
+    def page_radio(self):
+        r, stations = self.s.get('radio') or {}, list(radio.STATIONS.items())
+        pages = -(-len(stations) // 12)
+        self.entete('Radio')
+        self.zone('avant', 795, 4, 44, 44, lambda: setattr(self, 'feuille', (self.feuille - 1) % pages), 'rond', 'gauche', 44, 20, '#ffffff', .15, '#ffffff', rayon=22)
+        self.dire(867, 26, f'{self.feuille + 1} / {pages}', 'artiste', ancre='center')
+        self.zone('apres', 896, 4, 44, 44, lambda: setattr(self, 'feuille', (self.feuille + 1) % pages), 'rond', 'droite', 44, 20, '#ffffff', .15, '#ffffff', rayon=22)
+        for i, (ident, (nom, couleur, _)) in enumerate(stations[self.feuille * 12:self.feuille * 12 + 12]):
+            x, y, la = PAGE[0] + 211.5 * (i % 4), HAUT_PAGE + 122 * (i // 4), ident == r.get('id')
+            self.zone('station ' + ident, x, y, 199.5, 110, lambda ident=ident, la=la: self.ordonner('radio toggle' if la else 'radio ' + ident),
+                      'station', couleur, la, rayon=22)
+            self.dire(x + 37, y + 55, nom[0].upper(), 'lettre', ancre='center')
+            mot = la and ('Injoignable' if r['down'] else 'En pause' if not r['playing'] else 'En direct' if r['live'] else 'Connexion')
+            lignes = self.couper(nom, 'bouton', 112, 2)
+            haut = y + 55 - 10 * (len(lignes) - 1) - (10 if mot else 0)
+            for j, ligne in enumerate(lignes):
+                self.dire(x + 73, haut + 20 * j, ligne, 'bouton', ENCRE if la else BLANC)
+            if mot:
+                self.dire(x + 73, haut + 20 * len(lignes), self.tr(mot), 'direct', DIRECT if mot == 'En direct' else '#4a4d57')
+
+    def page_reglages(self, rangs):
+        self.entete('Réglages')
+        y, x1 = HAUT_PAGE, PAGE[2] - 26
+        for nom, h in rangs:
+            retrait = nom == 'Retirer du jeu' and self.retrait
+            self.dire(PAGE[0] + 26, y + h / 2, self.tr('Tout retirer du jeu ?' if retrait else nom), 'ligne')
+            if nom == 'Style':
+                for j, l in enumerate('ab'):
+                    x = x1 - 318 + 166 * j
+                    self.zone('style ' + l, x, y + 22, 152, 84, lambda l=l: self.ordonner('garde style ' + l), 'style', l, self.style == l, rayon=20)
+                    self.dire(x + 132, y + h / 2, l.upper(), 'heure', ancre='center')
+            else:
+                mot = self.tr('Ouvrir' if nom == 'Journal' else 'Oui, tout retirer' if retrait else 'Désinstaller')
+                w = round(self.large(mot, 'bouton')) + 48
+                fond, encre = (('#ffffff', .17), BLANC) if nom == 'Journal' else (('#d9362c', 1.0), BLANC) if retrait else (('#ff453a', .24), '#ffb3ab')
+                self.zone('journal' if nom == 'Journal' else 'retirer', x1 - w, y + h / 2 - 23, w, 46, montrer_journal if nom == 'Journal' else self.desinstaller,
+                          'aplat', w, 46, 23, *fond, 0.0, rayon=23)
+                self.dire(x1 - w / 2, y + h / 2, mot, 'bouton', encre, 'center')
+            y += h
+
+    def carte(self):
+        """Where the app stands: a light for each of the game's pages it is on, and a button when there is something to do."""
+        x0, x1, y = CARTE[0] + 24, CARTE[2] - 26, (CARTE[1] + CARTE[3]) / 2
+        if self.action:
+            mot = self.tr(self.action)
+            w = round(self.large(mot, 'bouton')) + 52
+            self.zone('action', x1 - w, y - 27, w, 54, self.installer, 'aplat', w, 54, 27, BLANC, 1.0, 0.0, rayon=27)
+            self.dire(x1 - w / 2, y, mot, 'bouton', ENCRE, 'center')
+            x1 -= w + 18
+        titre, retrait = self.tr(self.titre), 17 if self.temoin else 0
+        tient = x0 + max(self.large(titre, 'etat'), self.large(self.detail, 'petit') + retrait) + 18 < x1 - 369
+        for i, v in enumerate(self.voyants):  # a long message takes their place
+            self.c.coords(v, self.d.px(x1 - 363 + 17 * i), self.d.px(y))
+            self.c.itemconfig(v, state='normal' if tient else 'hidden')
+        deux = self.detail or self.occupe in ('installer', 'desinstaller')  # the cars' names are on their way
+        self.dire(x0, y - 12 if deux else y, titre, 'etat')
+        if self.temoin:
+            self.c.create_image(self.d.px(x0 + 5), self.d.px(y + 18), image=self.photo('temoin'), tags='vif')
+        self.id_detail = self.dire(x0 + retrait, y + 17, self.detail, 'petit', self.couleur, width=self.d.px(x1 - x0))
+
+    def langues(self):
+        y = 486 - 14 - 46 * len(LANGUES)
+        self.c.create_image(self.d.px(24), self.d.px(y), image=self.photo('liste'), anchor='nw', tags='vif')
+        for i, (l, nom) in enumerate(LANGUES.items()):
+            self.zone(l, 31, y + 7 + 46 * i, 182, 46, lambda l=l: self.parler(l), 'ligne', l, l == self.langue)
+            self.dire(83, y + 30 + 46 * i, nom, 'bouton')
+
+    def minuter(self):
+        """The clock, the song's time, the volume: what moves by itself."""
+        def mettre(item, texte):
+            if self.c.itemcget(item, 'text') != texte:
+                self.c.itemconfig(item, text=texte)
+        mettre(self.heure, time.strftime('%H:%M'))
+        if 'volume' in self.zones:
+            self.peindre_volume()
+        if self.page == 'musique' and self.temps:
+            barre, passe, reste, fin = self.temps
+            pos = min(fin, self.s['pos'] + (time.time() - self.s['at'] / 1000 if self.s['playing'] else 0))
+            mmss = lambda v: f'{int(v) // 60}:{int(v) % 60:02d}'
+            mettre(passe, mmss(pos))
+            mettre(reste, '-' + mmss(fin - pos))
+            part = round(pos / fin * 442) / 442
+            if part != self.part or not self.c.itemcget(barre, 'image'):
+                self.part, self.jauge = part, ImageTk.PhotoImage(self.d.barre(442, part))
+                self.c.itemconfig(barre, image=self.jauge)
+
+    fondu = part = None
+
+    def fondre(self, vers, duree):
+        """The window's picture gives way to that one."""
+        if self.fondu:
+            self.root.after_cancel(self.fondu)
+        de, t0 = self.image, time.monotonic()
+
+        def pas():
+            t = min(1, (time.monotonic() - t0) / duree) if duree else 1
+            self.image = Image.blend(de, vers, t) if t < 1 else vers
+            self.fond.paste(self.image)
+            self.fondu = self.root.after(15, pas) if t < 1 else None
+        pas()
+
+    def allumer(self, n, force=1):
+        for i, (item, v) in enumerate(zip(self.voyants, VOYANTS)):
+            self.c.itemconfig(item, image=self.lampes[v, force if i < n else 0])
+
+    def balayer(self, etapes, ms=16):
+        """The lights run through etapes at full power, then rest on the number of screens hooked."""
+        if etapes:
+            self.allumer(etapes[0], 2)
+            self.root.after(ms, self.balayer, etapes[1:], ms)
+        elif self.occupe in (None, 'etat'):
+            self.allumer(self.poses)
 
     # what other threads have to say goes through self.file: Tk belongs to this one
 
@@ -521,9 +870,9 @@ class Fenetre:
             f, *a = self.file.get()
             f(*a)
         if self.root.state() == 'normal':
-            self.musique()
+            self.tic()
         self.veiller()
-        self.root.after(200 if not self.occupe else 30, self.boucle)
+        self.root.after(30 if self.occupe else 50 if time.monotonic() < self.vif else 200, self.boucle)
 
     # the PC part
 
@@ -633,7 +982,7 @@ class Fenetre:
         self.file.put((self.fini, quoi, jeu, len(posees), fichiers, erreur))
 
     def avancer(self, quoi, i, nom):
-        self.c.itemconfig(self.detail, text=self.tr(nom))
+        self.c.itemconfig(self.id_detail, text=self.tr(nom))
         self.allumer(i + 1 if quoi == 'installer' else N - 1 - i, 2)
 
     def fini(self, quoi, jeu, poses, fichiers, erreur):
@@ -655,107 +1004,29 @@ class Fenetre:
     # the window
 
     def ecrire(self):
-        """The two lines of text and the buttons, from what is known."""
-        n, detail, couleur, temoin, tr = self.poses, '', GRIS, False, self.tr
+        """Where the app stands, in two lines, and the button that goes with it."""
+        n, detail, couleur, temoin, tr = self.poses, '', CLAIR, False, self.tr
+        action, retirable = '', False
         if self.occupe and (self.occupe != 'etat' or not self.jeu):
             titre = {'etat': 'Recherche du jeu', 'installer': 'Installation', 'desinstaller': 'Désinstallation', 'telecharger': 'Téléchargement'}[self.occupe]
-            boutons = []
         elif not self.jeu:
-            titre, detail, boutons = 'Jeu introuvable', 'Assetto Corsa EVO n’est pas dans tes jeux Steam.', []
+            titre, detail = 'Jeu introuvable', 'Assetto Corsa EVO n’est pas dans tes jeux Steam.'
         elif not self.fichiers:
-            titre, boutons = 'Jeu illisible', []
+            titre = 'Jeu illisible'
         elif not n and self.fichiers == 'absents':
-            titre, detail, boutons = 'Pas installé', tr('{} voitures').format(N - 1), [('Installer', 'clair')]
+            titre, detail, action = 'Pas installé', tr('{} voitures').format(N - 1), 'Installer'
         elif n == N and self.fichiers == 'à jour' and not self.nouvelle:
-            titre, boutons = 'Installé', [None, ('Désinstaller', 'sombre')]
-            vivant = self.pc and self.pc.is_alive()
-            detail = 'EVO-CarPlay PC en marche' if vivant else 'EVO-CarPlay PC déjà ouvert dans une autre fenêtre' if self.ailleurs else 'EVO-CarPlay PC arrêté'
-            temoin = vivant
+            titre, retirable = 'Installé', True
+            temoin = bool(self.pc and self.pc.is_alive())
+            detail = f'{NOM} v{VERSION}' if temoin else 'EVO-CarPlay PC déjà ouvert dans une autre fenêtre' if self.ailleurs else 'EVO-CarPlay PC arrêté'
         else:
-            titre, boutons = 'À mettre à jour', [('Mettre à jour', 'clair'), ('Désinstaller', 'sombre')]
+            titre, action, retirable = 'À mettre à jour', 'Mettre à jour', True
             detail = (tr('{} écrans à reposer' if N - n > 1 else '{} écran à reposer').format(N - n) if n < N
                       else tr('Version {} disponible').format(self.nouvelle[0]) if self.nouvelle else 'Nouvelle version prête')
         if self.erreur:
             detail, couleur, temoin = self.erreur, AMBRE, False
-        if self.retrait:
-            detail, couleur, temoin = 'Tout retirer du jeu ?', IVOIRE, False
-            boutons = [None, ('Oui, tout retirer', 'rouge')]
-        p, place = self.d.px, 0
-        for b, item, dit in zip(self.boutons, self.places, boutons + [None] * 2):
-            if dit:
-                b.montrer(tr(dit[0]), dit[1])
-                self.c.coords(item, p(741 - 196 * place), p(347))
-                place += 1
-            self.c.itemconfig(item, state='normal' if dit else 'hidden')
-        self.c.itemconfig(self.titre, text=tr(titre))
-        self.c.itemconfig(self.lien, text=tr('Journal'))
-        self.c.itemconfig(self.detail, text=tr(detail), fill=couleur, width=p(LARGEUR - 48 - 196 * place - 16))
-        self.c.coords(self.detail, p(48 if temoin else 28), p(389))
-        self.c.itemconfig(self.temoin, state='normal' if temoin else 'hidden')
-
-    def allumer(self, n, force=1):
-        for i, (item, v) in enumerate(zip(self.voyants, VOYANTS)):
-            self.c.itemconfig(item, image=self.lampes[v, force if i < n else 0])
-
-    def balayer(self, etapes, ms=16):
-        """The lights run through etapes at full power, then rest on the number of screens hooked."""
-        if etapes:
-            self.allumer(etapes[0], 2)
-            self.root.after(ms, self.balayer, etapes[1:], ms)
-        elif self.occupe in (None, 'etat'):
-            self.allumer(self.poses)
-
-    def musique(self):
-        """The song on the window's screen, as on the car's."""
-        s = chanson(inst.ECP)
-        if s.get('radio'):  # a station: no cover, no end
-            nom, texte = radio.STATIONS[s['radio']['id']][0], s['radio']['title']
-            s = {'title': texte or nom, 'artist': nom if texte else 'Radio', 'art': '', 'playing': s['radio']['playing']}
-        cle = s.get('title') and (s['title'], s['artist'], s['art'])
-        c, d, p = self.c, self.d, self.d.px
-        if cle != self.cle:
-            self.cle = cle
-            for nom in ('titre', 'artiste'):
-                c.itemconfig(self.textes[nom][0], text=self.couper(s[{'titre': 'title', 'artiste': 'artist'}[nom]], self.polices[nom]) if cle else '')
-            photo = cle and (pochette(inst.ECP, s['art']) or d.sans_pochette())
-            self.fondre(d.tableau(d.musique(photo), photo) if cle else d.tableau(d.accueil()), .35)
-        fin = s.get('dur') or 0
-        pos = min(fin, s['pos'] + (time.time() - s['at'] / 1000 if s['playing'] else 0)) if fin else 0
-        mmss = lambda v: f'{int(v) // 60}:{int(v) % 60:02d}'
-        c.itemconfig(self.textes['passe'][0], text=mmss(pos) if fin else '')
-        c.itemconfig(self.textes['reste'][0], text='-' + mmss(fin - pos) if fin else '')
-        if fin:
-            w, h = self.barre.size
-            im = Image.new('RGBA', (w, h), '#ffffff')
-            im.putalpha(ImageChops.multiply(self.barre, Image.new('L', (w, h), 60)))
-            im.paste('#ffffff', (0, 0, round(w * pos / fin), h), self.barre.crop((0, 0, round(w * pos / fin), h)))
-            self.photo_jauge = ImageTk.PhotoImage(im)
-        c.itemconfig(self.jauge, image=self.photo_jauge if fin else '')
-
-    def couper(self, texte, police):
-        large = self.d.px(398)
-        if police.measure(texte) <= large:
-            return texte
-        while police.measure(texte + '…') > large:
-            texte = texte[:-1]
-        return texte.rstrip() + '…'
-
-    fondu = None
-
-    def fondre(self, vers, duree):
-        """Fades the window's picture to that one, the screen's texts with it."""
-        if self.fondu:
-            self.root.after_cancel(self.fondu)
-        de, t0 = self.image, time.monotonic()
-
-        def pas():
-            t = min(1, (time.monotonic() - t0) / duree)
-            self.image = Image.blend(de, vers, t)
-            self.fond.paste(self.image)
-            for item, couleur in self.textes.values():
-                self.c.itemconfig(item, fill=melange('#0b0d14', couleur, t))
-            self.fondu = self.root.after(15, pas) if t < 1 else None
-        pas()
+        self.titre, self.detail, self.couleur, self.temoin, self.action, self.retirable = titre, tr(detail), couleur, temoin, action, retirable
+        self.tic()
 
     def ouvrir(self):
         if self.occupe is None:  # the game may have been updated since the last look

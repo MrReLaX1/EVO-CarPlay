@@ -116,6 +116,7 @@
     if (taps.length) v.taps = taps;
     if (q.get('lang')) v.lang = q.get('lang');  // as EVO-CarPlay.exe says it
     v.stations = 'faux';
+    if (q.get('demande') && now > t0 + 1500 && now < t0 + 2500) v.style = [t0 + 1500, q.get('demande')];  // ?demande=a|b: a style picked in EVO-CarPlay.exe's window
     if (q.get('choix')) v.choix = 'faux';  // ?choix=<JSON>: what was chosen in the game's last runs
     if (q.get('radio')) v.radio = { id: q.get('radio'), title: q.get('rtitle') || '', playing: q.get('rplay') !== '0', live: q.get('rlive') !== '0', down: q.get('rdown') === '1', vol: 60 };
     if (q.get('calib')) v.calib = true;

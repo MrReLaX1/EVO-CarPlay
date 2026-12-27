@@ -173,10 +173,10 @@ class Radio:
         self.liste = json.dumps([[i, nom, couleur] for i, (nom, couleur, _) in STATIONS.items()], ensure_ascii=False)
 
     def ordre(self, o):
-        """One from the screen: a station's id, toggle, next, prev, vol+ or vol-. True when a station starts."""
+        """One from the screen or the window: a station's id, toggle, next, prev, vol+, vol- or vol=60. True when a station starts."""
         with self.verrou:
-            if o in ('vol+', 'vol-'):
-                self.vol = min(100, max(0, self.vol + (10 if o == 'vol+' else -10)))
+            if o in ('vol+', 'vol-') or o.startswith('vol=') and o[4:].isdecimal():
+                self.vol = min(100, max(0, int(o[4:]) if o[3] == '=' else self.vol + (10 if o == 'vol+' else -10)))
                 self.garder()
                 self.envoyer()
                 return False

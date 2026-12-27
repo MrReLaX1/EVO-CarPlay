@@ -24,10 +24,11 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 - **Deux styles** : A façon CarPlay, B façon Android Auto. Les écrans verticaux ont leur propre disposition.
 - **Mode nuit** : l'écran s'assombrit de 19 h 30 à 7 h 30 (heure du jeu), ou quand tu allumes tes phares. La luminosité se règle aussi.
 - **Toucher** : rien à régler, sur 21 voitures, même la tête tournée.
-- **Langue** : français ou anglais, avec le drapeau en haut de la fenêtre de l'app. L'écran de la voiture suit.
+- **Fenêtre de l'app** : façon CarPlay elle aussi. Tu y commandes la musique, la radio et le style de l'écran, même jeu fermé.
+- **Langue** : français ou anglais, avec le drapeau en bas à gauche de la fenêtre de l'app. L'écran de la voiture suit.
 - **Mises à jour** : l'app propose les nouvelles versions publiées ici.
 
-**Nouveau dans la 4.3** : le CarPlay s'affiche aussi sur les Mercedes-AMG A 45 S, G 63 et GT 63.<br>**Dans la 4.2** : la radio, tes réglages gardés d'un lancement du jeu à l'autre, le son de la voiture par défaut (il marche aussi avec Wave Link) et un journal qui dit ce qui coince.
+**Nouveau dans la 4.3** : une nouvelle fenêtre façon CarPlay, et le CarPlay s'affiche aussi sur les Mercedes-AMG A 45 S, G 63 et GT 63.<br>**Dans la 4.2** : la radio, tes réglages gardés d'un lancement du jeu à l'autre, le son de la voiture par défaut (il marche aussi avec Wave Link) et un journal qui dit ce qui coince.
 
 <p align="center">
   <img src="images/musique.png" width="49%" alt="La page Musique">
@@ -52,9 +53,9 @@ Il faut Windows 10 ou 11 et le jeu sur Steam. L'app n'est pas signée : Windows 
 
 **L'écran de la voiture reste noir ?** Dans le jeu, va dans Paramètres, Vidéo, Graphismes et mets tout en bas « Nombre d'affichages de dash » sur « Tous afficher ». Il le faut pour les Mercedes-AMG A 45 S, G 63 et GT 63, et pour toutes les voitures avec les préréglages « Très bas » et « Faible ».
 
-**Un souci ?** Clique « Journal », en bas de la fenêtre de l'app, et envoie-moi le fichier `EVO-CarPlay.log`. Il dit ce qui a coincé. Il contient les titres écoutés, pas ton nom.
+**Un souci ?** Dans la fenêtre de l'app, va dans les réglages, ouvre le « Journal » et envoie-moi le fichier `EVO-CarPlay.log`. Il dit ce qui a coincé. Il contient les titres écoutés, pas ton nom.
 
-L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller » remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout. Si l'un des deux reste presque muet après un plantage, rouvre l'app et relance la musique. Un clip qui n'enregistre que le son du jeu contient alors aussi ta musique. Si une mise à jour du jeu enlève l'écran, rouvre l'app, jeu fermé, et clique « Mettre à jour ».
+L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller », dans ses réglages, remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout. Si l'un des deux reste presque muet après un plantage, rouvre l'app et relance la musique. Un clip qui n'enregistre que le son du jeu contient alors aussi ta musique. Si une mise à jour du jeu enlève l'écran, rouvre l'app, jeu fermé, et clique « Mettre à jour ».
 
 <details>
 <summary>Les 21 voitures</summary>
@@ -74,10 +75,11 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 - **Two styles**: A looks like CarPlay, B like Android Auto. Upright screens have their own layout.
 - **Night mode**: the screen dims from 7:30 pm to 7:30 am (game time), or when you turn your lights on. Brightness can be set too.
 - **Touch**: nothing to set up, on 21 cars, even with your head turned.
-- **Language**: English or French, with the flag at the top of the app's window. The car's screen follows.
+- **The app's window**: it looks like CarPlay too. Control the music, the radio and the screen's style from it, even with the game closed.
+- **Language**: English or French, with the flag at the bottom left of the app's window. The car's screen follows.
 - **Updates**: the app offers the new versions published here.
 
-**New in 4.3**: the CarPlay also shows on the Mercedes-AMG A 45 S, G 63 and GT 63.<br>**In 4.2**: the radio, your settings kept from one launch of the game to the next, the car sound on by default (it also works with Wave Link) and a log that says what goes wrong.
+**New in 4.3**: a new window that looks like CarPlay, and the CarPlay also shows on the Mercedes-AMG A 45 S, G 63 and GT 63.<br>**In 4.2**: the radio, your settings kept from one launch of the game to the next, the car sound on by default (it also works with Wave Link) and a log that says what goes wrong.
 
 <p align="center">
   <img src="images/radio-en.png" width="49%" alt="The radio page, a station live">
@@ -89,7 +91,7 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 ### Install
 
 1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.3/EVO-CarPlay.exe).
-2. Open the app: it starts in French. Click the flag at the top right and pick English.
+2. Open the app: it starts in French. Click the flag at the bottom left and pick English.
 3. Close the game and click "Install".
 4. Keep it open while you play: it sends your music and your clicks to the screen. If you close its window, it keeps running as an icon next to the clock.
 
@@ -101,9 +103,9 @@ You need Windows 10 or 11 and the game on Steam. The app is not signed, so Windo
 
 **The car's screen stays black?** In the game, go to Settings, Video, Graphics and set "Number of dash displays", at the very bottom, to "Show all". The Mercedes-AMG A 45 S, G 63 and GT 63 need it, and so does every car with the "Very low" and "Low" presets.
 
-**Something wrong?** Click "Log" at the bottom of the app's window and send me the file `EVO-CarPlay.log`. It says what went wrong. It holds the songs played, not your name.
+**Something wrong?** In the app's window, go to the settings, open the "Log" and send me the file `EVO-CarPlay.log`. It says what went wrong. It holds the songs played, not your name.
 
-The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall" puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. If either stays almost silent after a crash, open the app again and start the music. A clip that only records the game's sound then also contains your music. If a game update removes the screen, open the app again with the game closed and click "Update".
+The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall", in its settings, puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. If either stays almost silent after a crash, open the app again and start the music. A clip that only records the game's sound then also contains your music. If a game update removes the screen, open the app again with the game closed and click "Update".
 
 <details>
 <summary>The 21 cars</summary>

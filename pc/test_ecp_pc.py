@@ -557,6 +557,31 @@ with tempfile.TemporaryDirectory() as d:
     assert lent.ordres[-1] == 'pause' and lent.ordres.count('pause') == 1
     lent.statut = 4  # Spotify started again, on the PC or on its page
     attendre(lambda v: 'radio' not in v and v['playing'])
+    # 27/12: EVO-CarPlay.exe's window gives the same orders, and the radio plays from it with the game closed
+    e.FENETRE.put('media vol=35')
+    assert attendre(lambda v: v.get('vol') == 35)['lecteur'] == 'Spotify'
+    e.FENETRE.put('garde style b')
+    v = attendre(lambda v: 'style' in v)
+    assert v['style'][1] == 'b' and abs(v['style'][0] / 1000 - time.time()) < 1 and json.loads((d / 'choix.json').read_text(encoding='utf-8')) == {'night': 'on', 'style': 'b'}
+    dire_ecran('garde style a')  # from the screen itself: nothing to tell it
+    attendre(lambda v: 'style' not in v)
+    e.FENETRE.put('radio rtl')
+    attendre(lambda v: v.get('radio', {}).get('live') and not v['playing'])
+    ouvert, e.jeu_ouvert = e.jeu_ouvert, lambda: False
+    attendre(lambda v: 'radio' not in v and 'vol' not in v)  # the game closed: no radio, and the player's volume is nobody's business
+    e.regardee = lambda: True
+    attendre(lambda v: v.get('vol') == 35)
+    time.sleep(2.2)  # at ease again
+    t0 = time.time()
+    for o in ('radio vol=25', 'radio fip'):
+        e.FENETRE.put(o)
+    v = attendre(lambda v: v.get('radio', {}).get('live'))
+    assert v['radio']['id'] == 'fip' and v['radio']['vol'] == 25 and time.time() - t0 < 1, time.time() - t0
+    time.sleep(1)
+    assert attendre(lambda v: True)['radio']['live']
+    e.jeu_ouvert = ouvert
+    lent.statut = 4
+    attendre(lambda v: 'radio' not in v and v['playing'])
     reduit.fils.discard(threading.get_ident())
     assert reduit.fils and not reduit.fils & lent.fils  # COM starts in the volume's thread: never the player's, which it froze (3.0)
     arret.set()
