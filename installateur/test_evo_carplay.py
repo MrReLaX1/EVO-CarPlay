@@ -59,7 +59,7 @@ vivant = lambda: bool(f.pc and f.pc.is_alive())
 attendre(lambda: titre() == 'Pas installé')
 assert not vivant() and detail() == '21 voitures' and {'Installer', evo.NOM} <= set(textes())
 f.c.winfo_id()  # a window never shown has none yet, and gets no event
-assert list(f.zones) == ['musique', 'reglages', 'langue', 'action']  # no radio, nothing to pilot
+assert list(f.zones) == ['musique', 'reglages', 'astuces', 'langue', 'action']  # no radio, nothing to pilot
 clic('reglages')
 assert 'journal' in f.zones and 'retirer' not in f.zones and 'style a' not in f.zones
 inst.crochet.game_running = lambda: True
@@ -97,7 +97,22 @@ f.cle = None  # drawn again, with that one
 f.tic()
 clic('journal')
 assert montres == [1] and {'Journal', 'Ouvrir', 'Désinstaller'} <= set(textes())
+
+
+def astuces(nom):  # all of them, whole, and above the card
+    clic('astuces')
+    vus = textes()
+    assert nom in vus and not [t for t in vus if t.endswith('…')]
+    for titre_, texte in evo.ASTUCES[f.langue]:
+        assert titre_ in vus and ' '.join(texte.split()) in ' '.join(vus), titre_
+    assert evo.HAUT_PAGE + sum(f.decor[2]) <= evo.PAGE[3]
+    clic('reglages')
+
+
+assert len(evo.ASTUCES['fr']) == len(evo.ASTUCES['en'])
+astuces('Astuces')
 clic('langue'), clic('en')
+astuces('Tips')
 assert not f.depliee and titre() == 'Installed' and {'Settings', 'Log', 'Open', 'Uninstall', 'Remove from the game'} <= set(textes())
 assert evo.langue_gardee() == 'en'
 attendre(lambda: ecran() == 'en')

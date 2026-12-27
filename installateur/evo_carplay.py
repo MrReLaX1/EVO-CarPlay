@@ -1,8 +1,8 @@
 """EVO-CarPlay.exe: puts the app on the game's car screens or takes it out (outils\\installation.py), and runs the PC part
 (pc\\ecp_pc.py) from the moment it opens; closing the window leaves it at work behind an icon by the clock. When GitHub has
 a newer version (outils\\maj.py), its main button gets that one first, which then starts by itself and goes on.
-The window looks like the car's screen: a dock (music, radio, settings and, at its foot, the language: the window's and the car's
-screens', ANGLAIS and ecp_pc.LANGUE), a page, and a card that says where the app stands, with one light per game page it is hooked to.
+The window looks like the car's screen: a dock (music, radio, settings and, at its foot, an « i » for the tips and the language: the
+window's and the car's screens', ANGLAIS and ecp_pc.LANGUE), a page, and a card that says where the app stands, with one light per game page it is hooked to.
 What is clicked there for the music, the radio or the car's style goes to the PC part in the words of the car's screen
 (ecp_pc.FENETRE). « Journal », in the settings, shows the log to send when something does not work.
 fabriquer.py builds the exe. ECP_JEU and ECP_ACE stand in for the game's package and Saved Games\\ACE (tests)."""
@@ -38,7 +38,7 @@ import maj  # noqa: E402
 import radio  # noqa: E402
 
 NOM = 'EVO-CarPlay'
-VERSION = '4.3.1'  # its tag on GitHub: only a higher one is offered
+VERSION = '4.3.2'  # its tag on GitHub: only a higher one is offered
 EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
 # the window, in units of 1/96 inch: a dock, a page beside it and, under the page, a card
@@ -63,7 +63,21 @@ ICONES = {
     'pause': ([], [[(14, 11), (18, 11), (18, 37), (14, 37)], [(30, 11), (34, 11), (34, 37), (30, 37)]]),
     'son': ([[(32, 18), (33.6, 21), (34, 24), (33.6, 27), (32, 30)]], [[(9, 19), (16, 19), (25, 11), (25, 37), (16, 29), (9, 29)]]),
     'gauche': ([[(29, 11), (16, 24), (29, 37)]],), 'droite': ([[(19, 11), (32, 24), (19, 37)]],),
+    'info': ([[(24, 21), (24, 37)]], [], [(24, 11.5, 3)]),
     'haut': ([[(8, 32), (24, 15), (40, 32)]],), 'coche': ([[(7, 25), (19, 36), (41, 11)]],)}
+ASTUCES = {  # what to do when something is not as it should be: the « i » of the dock
+    'fr': [
+        ('L’écran de la voiture reste noir', 'Dans le jeu : Paramètres, Vidéo, Graphismes. Tout en bas, mets « Nombre d’affichages de dash » sur '
+                                             '« Tous afficher ». Il le faut pour les Mercedes-AMG A 45 S, G 63 et GT 63.'),
+        ('Le CarPlay a disparu', 'Une mise à jour du jeu ou une vérification Steam l’enlève. Ferme le jeu, rouvre l’app et clique « Mettre à jour ».'),
+        ('Ma musique s’entend dans mes clips', 'Sur l’écran de la voiture : Réglages, Son, « Normal ».'),
+        ('Spotify ou Apple Music est presque muet', 'Rouvre l’app, puis relance la musique.')],
+    'en': [
+        ('The car’s screen stays black', 'In the game: Settings, Video, Graphics. At the very bottom, set “Number of dash displays” to “Show all”. '
+                                         'Needed for the Mercedes-AMG A 45 S, G 63 and GT 63.'),
+        ('The CarPlay is gone', 'A game update or a Steam file check removes it. Close the game, open the app again and click “Update”.'),
+        ('My music is in my clips', 'On the car’s screen: Settings, Sound, “Normal”.'),
+        ('Spotify or Apple Music is almost silent', 'Open the app again, then start the music.')]}
 LANGUES = {'fr': 'Français', 'en': 'English'}
 REGLAGE = inst.SAUVEGARDE.parent / 'langue.txt'  # the one chosen; it goes with the rest when the app is taken out of the game
 ANGLAIS = {
@@ -85,7 +99,7 @@ ANGLAIS = {
     'absente du jeu': 'not in the game', 'HUD du jeu': 'Game HUD', 'Journal': 'Log',
     'Rien en lecture': 'Nothing playing', 'Radio': 'Radio', 'Réglages': 'Settings', 'Style': 'Style', 'Retirer du jeu': 'Remove from the game',
     'EN DIRECT': 'LIVE', 'En direct': 'Live', 'En pause': 'Paused', 'Connexion': 'Connecting', 'Injoignable': 'Unavailable',
-    'Station injoignable': 'Station unavailable'}
+    'Station injoignable': 'Station unavailable', 'Astuces': 'Tips'}
 JOURNAL = Path(tempfile.gettempdir(), NOM + '.log')
 
 
@@ -657,16 +671,23 @@ class Fenetre:
             photo = lambda: self.photo_lue[1] if quoi else self.d.sans_pochette()
         else:
             quoi, photo = None, lambda: None
-        rangs = [('Style', 128)] * (not absent) + [('Journal', 86)] + [('Retirer du jeu', 86)] * self.retirable
-        decor = self.page, quoi, len(rangs) if self.page == 'reglages' else 0
+        rangs = []
+        if self.page == 'reglages':
+            rangs = [('Style', 128)] * (not absent) + [('Journal', 86)] + [('Retirer du jeu', 86)] * self.retirable
+        elif self.page == 'astuces':
+            for titre, texte in ASTUCES[self.langue]:
+                lignes = self.couper(texte, 'petit', PAGE[2] - PAGE[0] - 52, 3)
+                rangs.append(((titre, lignes), 54 + 20 * len(lignes)))
+        decor = self.page, quoi, tuple(h for _, h in rangs)
         if decor != self.decor:
             fondu = self.decor and self.decor[0] == self.page and self.decor[1] != quoi
             self.decor = decor
-            self.fondre(self.d.decor(photo(), self.page, [h for _, h in rangs] if self.page == 'reglages' else ()), .35 if fondu else 0)
+            self.fondre(self.d.decor(photo(), self.page, decor[2]), .35 if fondu else 0)
         self.c.delete('vif')
         self.zones = {}
         self.dock(absent)
-        {'musique': self.page_musique, 'radio': self.page_radio, 'reglages': lambda: self.page_reglages(rangs)}[self.page]()
+        {'musique': self.page_musique, 'radio': self.page_radio, 'reglages': lambda: self.page_reglages(rangs),
+         'astuces': lambda: self.page_astuces(rangs)}[self.page]()
         self.carte()
         if self.depliee:
             self.langues()
@@ -685,6 +706,8 @@ class Fenetre:
                 self.c.create_image(self.d.px(56), self.d.px(90 + 72 * i), image=self.photo(*dessin), tags='vif')
             else:
                 self.zone(nom, 28, 62 + 72 * i, 56, 56, lambda nom=nom: setattr(self, 'page', nom), *dessin, rayon=16)
+        ici = self.page == 'astuces'
+        self.zone('astuces', 36, 441, 40, 40, lambda: setattr(self, 'page', 'astuces'), 'rond', 'info', 40, 28, BLANC, 1.0 if ici else .13, ENCRE if ici else BLANC, rayon=20)
         self.zone('langue', 24, 491, 64, 44, lambda: self.deplier(not self.depliee), 'choix', self.langue)
 
     def page_musique(self):
@@ -775,6 +798,15 @@ class Fenetre:
                 self.zone('journal' if nom == 'Journal' else 'retirer', x1 - w, y + h / 2 - 23, w, 46, montrer_journal if nom == 'Journal' else self.desinstaller,
                           'aplat', w, 46, 23, *fond, 0.0, rayon=23)
                 self.dire(x1 - w / 2, y + h / 2, mot, 'bouton', encre, 'center')
+            y += h
+
+    def page_astuces(self, rangs):
+        self.entete('Astuces')
+        x, y = PAGE[0] + 26, HAUT_PAGE
+        for (titre, lignes), h in rangs:
+            self.dire(x, y + 28, titre, 'bouton')
+            for i, ligne in enumerate(lignes):
+                self.dire(x, y + 50 + 20 * i, ligne, 'petit', CLAIR)
             y += h
 
     def carte(self):
