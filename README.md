@@ -50,6 +50,8 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 
 Il faut Windows 10 ou 11 et le jeu sur Steam. L'app n'est pas signée : Windows peut afficher un avertissement à la première ouverture.
 
+**L'écran de la voiture reste noir ?** Dans le jeu, va dans Paramètres, Vidéo, Graphismes et mets tout en bas « Nombre d'affichages de dash » sur « Tous afficher ». Il le faut pour les Mercedes-AMG A 45 S, G 63 et GT 63, et pour toutes les voitures avec les préréglages « Très bas » et « Faible ».
+
 **Un souci ?** Clique « Journal », en bas de la fenêtre de l'app, et envoie-moi le fichier `EVO-CarPlay.log`. Il dit ce qui a coincé. Il contient les titres écoutés, pas ton nom.
 
 L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller » remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout. Si l'un des deux reste presque muet après un plantage, rouvre l'app et relance la musique. Un clip qui n'enregistre que le son du jeu contient alors aussi ta musique. Si une mise à jour du jeu enlève l'écran, rouvre l'app, jeu fermé, et clique « Mettre à jour ».
@@ -96,6 +98,8 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 </p>
 
 You need Windows 10 or 11 and the game on Steam. The app is not signed, so Windows may show a warning the first time you open it.
+
+**The car's screen stays black?** In the game, go to Settings, Video, Graphics and set "Number of dash displays", at the very bottom, to "Show all". The Mercedes-AMG A 45 S, G 63 and GT 63 need it, and so does every car with the "Very low" and "Low" presets.
 
 **Something wrong?** Click "Log" at the bottom of the app's window and send me the file `EVO-CarPlay.log`. It says what went wrong. It holds the songs played, not your name.
 
