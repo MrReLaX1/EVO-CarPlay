@@ -27,7 +27,7 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 - **Langue** : français ou anglais, avec le drapeau en haut de la fenêtre de l'app. L'écran de la voiture suit.
 - **Mises à jour** : l'app propose les nouvelles versions publiées ici.
 
-**Nouveau dans la 4.2** : la radio, tes réglages gardés d'un lancement du jeu à l'autre, le son de la voiture par défaut (il marche aussi avec Wave Link) et un journal qui dit ce qui coince.
+**Nouveau dans la 4.3** : le CarPlay s'affiche aussi sur les Mercedes-AMG A 45 S, G 63 et GT 63.<br>**Dans la 4.2** : la radio, tes réglages gardés d'un lancement du jeu à l'autre, le son de la voiture par défaut (il marche aussi avec Wave Link) et un journal qui dit ce qui coince.
 
 <p align="center">
   <img src="images/musique.png" width="49%" alt="La page Musique">
@@ -40,7 +40,7 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 
 ### Installation
 
-1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.2/EVO-CarPlay.exe).
+1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.3/EVO-CarPlay.exe).
 2. Ferme le jeu, ouvre l'app et clique « Installer ».
 3. Laisse-la ouverte pendant que tu joues : elle envoie ta musique et tes clics à l'écran. Si tu fermes sa fenêtre, elle continue en icône près de l'heure.
 
@@ -77,7 +77,7 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 - **Language**: English or French, with the flag at the top of the app's window. The car's screen follows.
 - **Updates**: the app offers the new versions published here.
 
-**New in 4.2**: the radio, your settings kept from one launch of the game to the next, the car sound on by default (it also works with Wave Link) and a log that says what goes wrong.
+**New in 4.3**: the CarPlay also shows on the Mercedes-AMG A 45 S, G 63 and GT 63.<br>**In 4.2**: the radio, your settings kept from one launch of the game to the next, the car sound on by default (it also works with Wave Link) and a log that says what goes wrong.
 
 <p align="center">
   <img src="images/radio-en.png" width="49%" alt="The radio page, a station live">
@@ -88,7 +88,7 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 
 ### Install
 
-1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.2/EVO-CarPlay.exe).
+1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.3/EVO-CarPlay.exe).
 2. Open the app: it starts in French. Click the flag at the top right and pick English.
 3. Close the game and click "Install".
 4. Keep it open while you play: it sends your music and your clicks to the screen. If you close its window, it keeps running as an icon next to the clock.

@@ -10,8 +10,7 @@
 
 #ecp { position: absolute; z-index: 9999; overflow: hidden; opacity: 0; transition: opacity .5s;
        font-family: 'ecp'; font-weight: 400; font-size: calc(var(--u) * 4.4); color: #fff; }
-.loaded #ecp { opacity: 1; }
-[data-page=startup] #ecp { opacity: 0; }
+.loaded #ecp.awake { opacity: 1; }  /* contact on and the maker's logo over: wake() in ecp.js */
 #ecp .fill { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #ecp .row { display: flex; flex-direction: row; align-items: center; }
 #ecp .col { display: flex; flex-direction: column; }

@@ -30,6 +30,11 @@
   document.body.style.height = PAGE[1] + 'px';
   if (q.get('car')) document.querySelector('.seen').style.display = 'none';
   if (q.get('lights')) document.body.classList.add('lights-on');
+  if (q.get('startup')) {  // ?startup=<ms>: the maker's logo that long, on a page called "startup" for good, as on the Mercedes
+    document.body.dataset.page = 'startup';
+    window.COMMON = { startupDone: false };
+    setTimeout(function () { COMMON.startupDone = true; }, +q.get('startup'));
+  }
   window.ECP_CAR = q.get('car') || 'ks_porsche_992_gt3_rs';
   window.ECP_BASE = '../app/ecp/';
   window.ECP_STYLE = q.get('style') || 'a';

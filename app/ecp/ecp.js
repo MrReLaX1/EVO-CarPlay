@@ -801,7 +801,14 @@
   }, SLOT / 2);
 
   // ------------------------------------------------------------ start
+  // the maker's logo first. It is over when the game's own flag says so: three Mercedes call their page "startup" for good, so its
+  // name kept the CarPlay hidden on them (27/12)
+  function wake() {
+    var c = window.COMMON, k = !c || c.startupDone ? 'awake' : '';
+    if (root.className !== k) root.className = k;
+  }
   (function frame() {
+    wake();
     paintMaps();
     slide();
     requestAnimationFrame(frame);
