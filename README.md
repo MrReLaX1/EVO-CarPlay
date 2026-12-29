@@ -24,11 +24,12 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 - **Deux styles** : A façon CarPlay, B façon Android Auto. Les écrans verticaux ont leur propre disposition.
 - **Mode nuit** : l'écran s'assombrit de 19 h 30 à 7 h 30 (heure du jeu), ou quand tu allumes tes phares. La luminosité se règle aussi.
 - **Toucher** : rien à régler, sur 21 voitures, même la tête tournée.
+- **Volant fluide à la manette** : quand tu braques à fond au stick, le volant à l'écran tourne en douceur au lieu de sauter d'un bout à l'autre. Ta conduite ne change pas. C'est une case à cocher dans les réglages de l'app, à laisser décochée avec un vrai volant.
 - **Fenêtre de l'app** : façon CarPlay elle aussi. Tu y commandes la musique, la radio et le style de l'écran, même jeu fermé.
 - **Langue** : français ou anglais, avec le drapeau en bas à gauche de la fenêtre de l'app. L'écran de la voiture suit.
 - **Mises à jour** : l'app propose les nouvelles versions publiées ici.
 
-**Nouveau dans la 4.3** : une nouvelle fenêtre façon CarPlay, avec un petit « i » pour les astuces, les vrais logos des radios, et le CarPlay s'affiche aussi sur les Mercedes-AMG A 45 S, G 63 et GT 63.<br>**Dans la 4.2** : la radio, tes réglages gardés d'un lancement du jeu à l'autre, le son de la voiture par défaut (il marche aussi avec Wave Link) et un journal qui dit ce qui coince.
+**Nouveau dans la 4.4** : la case « Volant fluide à la manette », dans les réglages de l'app, décochée au départ.<br>**Dans la 4.3** : une nouvelle fenêtre façon CarPlay, avec un petit « i » pour les astuces, les vrais logos des radios, et le CarPlay s'affiche aussi sur les Mercedes-AMG A 45 S, G 63 et GT 63.
 
 <p align="center">
   <img src="images/musique.png" width="49%" alt="La page Musique">
@@ -41,12 +42,13 @@ Ta musique et la carte du jeu, en direct sur l'écran central de ta voiture. Tou
 
 ### Installation
 
-1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.3/EVO-CarPlay.exe).
+1. Télécharge [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.4/EVO-CarPlay.exe).
 2. Ferme le jeu, ouvre l'app et clique « Installer ».
 3. Laisse-la ouverte pendant que tu joues : elle envoie ta musique et tes clics à l'écran. Si tu fermes sa fenêtre, elle continue en icône près de l'heure.
 
 <p align="center">
-  <img src="images/fenetre.png" width="560" alt="La fenêtre de l’app EVO-CarPlay">
+  <img src="images/fenetre.png" width="49%" alt="La fenêtre de l’app EVO-CarPlay">
+  <img src="images/volant.png" width="49%" alt="Les réglages de l’app, avec la case du volant fluide">
 </p>
 
 Il faut Windows 10 ou 11 et le jeu sur Steam. L'app n'est pas signée : Windows peut afficher un avertissement à la première ouverture.
@@ -67,7 +69,7 @@ Elles sont aussi dans l'app, derrière le petit « i » en bas à gauche.
 
 ### Ce que fait l'app
 
-L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller », dans ses réglages, remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu, sans rien y changer. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout. À sa première ouverture, elle va chercher les logos des radios sur leurs sites, leurs applis ou Wikimedia : ils appartiennent aux radios et ne sont pas dans ce projet.
+L'app modifie un fichier du jeu, `content.kspkg`, et garde les pages d'origine : « Désinstaller », dans ses réglages, remet tout comme avant. Pendant que tu joues, elle lit aussi l'angle de ta tête dans la mémoire du jeu. Elle n'y écrit rien, sauf si tu coches « Volant fluide à la manette » : elle y change alors quelques octets, qui ne servent qu'à dessiner le volant et la pédale de frein. Tout s'annule dès que tu décoches la case ou que tu fermes le jeu. Ce n'est pas un réglage officiel : en ligne, c'est toi qui vois. Avec « Son : Voiture », elle baisse Spotify ou Apple Music, rejoue le son elle-même avec celui du jeu, puis remet tout. À sa première ouverture, elle va chercher les logos des radios sur leurs sites, leurs applis ou Wikimedia : ils appartiennent aux radios et ne sont pas dans ce projet.
 
 <details>
 <summary>Les 21 voitures</summary>
@@ -87,11 +89,12 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 - **Two styles**: A looks like CarPlay, B like Android Auto. Upright screens have their own layout.
 - **Night mode**: the screen dims from 7:30 pm to 7:30 am (game time), or when you turn your lights on. Brightness can be set too.
 - **Touch**: nothing to set up, on 21 cars, even with your head turned.
+- **Smooth steering wheel with a gamepad**: when you push the stick all the way, the wheel on screen turns smoothly instead of jumping from one side to the other. Your driving stays the same. It's a switch in the app's settings, to leave off with a real wheel.
 - **The app's window**: it looks like CarPlay too. Control the music, the radio and the screen's style from it, even with the game closed.
 - **Language**: English or French, with the flag at the bottom left of the app's window. The car's screen follows.
 - **Updates**: the app offers the new versions published here.
 
-**New in 4.3**: a new window that looks like CarPlay, with a small "i" for the tips, the real logos of the radio stations, and the CarPlay also shows on the Mercedes-AMG A 45 S, G 63 and GT 63.<br>**In 4.2**: the radio, your settings kept from one launch of the game to the next, the car sound on by default (it also works with Wave Link) and a log that says what goes wrong.
+**New in 4.4**: the "Smooth steering wheel with a gamepad" switch, in the app's settings, off by default.<br>**In 4.3**: a new window that looks like CarPlay, with a small "i" for the tips, the real logos of the radio stations, and the CarPlay also shows on the Mercedes-AMG A 45 S, G 63 and GT 63.
 
 <p align="center">
   <img src="images/radio-en.png" width="49%" alt="The radio page, a station live">
@@ -102,13 +105,14 @@ Your music and the game's map, live on your car's centre screen. Everything is c
 
 ### Install
 
-1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.3/EVO-CarPlay.exe).
+1. Download [EVO-CarPlay.exe](https://github.com/MrReLaX1/EVO-CarPlay/raw/4.4/EVO-CarPlay.exe).
 2. Open the app: it starts in French. Click the flag at the bottom left and pick English.
 3. Close the game and click "Install".
 4. Keep it open while you play: it sends your music and your clicks to the screen. If you close its window, it keeps running as an icon next to the clock.
 
 <p align="center">
-  <img src="images/fenetre-en.png" width="560" alt="The EVO-CarPlay app's window, its list of languages open">
+  <img src="images/fenetre-en.png" width="49%" alt="The EVO-CarPlay app's window, its list of languages open">
+  <img src="images/volant-en.png" width="49%" alt="The app's settings, with the smooth steering wheel switch">
 </p>
 
 You need Windows 10 or 11 and the game on Steam. The app is not signed, so Windows may show a warning the first time you open it.
@@ -129,7 +133,7 @@ They are in the app too, behind the small "i" at the bottom left.
 
 ### What the app does
 
-The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall", in its settings, puts everything back. While you play, it also reads the angle of your head in the game's memory, without changing anything there. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. The first time it opens, it fetches the stations' logos from their sites, their apps or Wikimedia: they belong to the stations and are not in this project.
+The app changes one of the game's files, `content.kspkg`, and keeps the original pages: "Uninstall", in its settings, puts everything back. While you play, it also reads the angle of your head in the game's memory. It writes nothing there, unless you turn on "Smooth steering wheel with a gamepad": it then changes a few bytes, only used to draw the steering wheel and the brake pedal. It is all undone as soon as you turn it off or close the game. It is not an official setting, so using it online is up to you. With "Sound: Car", it turns Spotify or Apple Music down, plays the sound itself along with the game's, then puts everything back. The first time it opens, it fetches the stations' logos from their sites, their apps or Wikimedia: they belong to the stations and are not in this project.
 
 <details>
 <summary>The 21 cars</summary>
