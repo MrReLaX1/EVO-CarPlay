@@ -40,7 +40,7 @@ import radio  # noqa: E402
 import volant  # noqa: E402
 
 NOM = 'EVO-CarPlay'
-VERSION = '4.4'  # its tag on GitHub: only a higher one is offered
+VERSION = '4.4.1'  # its tag on GitHub: only a higher one is offered
 EXE = Path(sys.executable) if getattr(sys, 'frozen', False) else None
 N = len(inst.PAGES)
 # the window, in units of 1/96 inch: a dock, a page beside it and, under the page, a card
@@ -82,7 +82,7 @@ ASTUCES = {  # what to do when something is not as it should be: the « i » of 
         ('Spotify or Apple Music is almost silent', 'Open the app again, then start the music.')]}
 LANGUES = {'fr': 'Français', 'en': 'English'}
 REGLAGE = inst.SAUVEGARDE.parent / 'langue.txt'  # the one chosen; it goes with the rest when the app is taken out of the game
-VOLANT = REGLAGE.with_name('volant.txt')  # there when the smooth steering wheel is on
+VOLANT = REGLAGE.with_name('volant.txt')  # there when the smooth steering wheel is on: which of its settings (volant_garde)
 ANGLAIS = {
     'Recherche du jeu': 'Looking for the game', 'Installation': 'Installing', 'Désinstallation': 'Uninstalling', 'Téléchargement': 'Downloading',
     'Jeu introuvable': 'Game not found', 'Assetto Corsa EVO n’est pas dans tes jeux Steam.': 'Assetto Corsa EVO is not among your Steam games.',
@@ -104,7 +104,7 @@ ANGLAIS = {
     'EN DIRECT': 'LIVE', 'En direct': 'Live', 'En pause': 'Paused', 'Connexion': 'Connecting', 'Injoignable': 'Unavailable',
     'Station injoignable': 'Station unavailable', 'Astuces': 'Tips',
     'Volant fluide à la manette': 'Smooth steering wheel with a gamepad',
-    'Seulement l’image : la conduite ne change pas.': 'Only the picture: the driving stays the same.',
+    '1 = le plus vif, 5 = le plus doux.': '1 = the quickest, 5 = the smoothest.', 'Non': 'Off',
     'Pas possible avec cette version du jeu.': 'Not possible with this version of the game.', 'Windows refuse l’accès au jeu.': 'Windows denies access to the game.'}
 JOURNAL = Path(tempfile.gettempdir(), NOM + '.log')
 
@@ -155,6 +155,15 @@ def langue_gardee():
     except (OSError, ValueError):
         langue = ''
     return langue if langue in LANGUES else 'fr'
+
+
+def volant_garde():
+    """0: off, else one of volant.RESTES, from 1; the 4.4 left an empty file, for what is now the third."""
+    try:
+        n = VOLANT.read_text(encoding='utf-8').strip()
+    except (OSError, ValueError):
+        return 0
+    return int(n) if n in map(str, range(1, len(volant.RESTES) + 1)) else 3
 
 
 class Journal:
@@ -461,8 +470,8 @@ class Fenetre:
         self.pc, self.arret, self.apres, self.ailleurs, self.prevenu = None, threading.Event(), 0, False, False
         self.retrait, self.demande, self.joue, self.regard = None, 0, False, 0
         self.nouvelle, self.relance, self.bilan = None, False, ''
-        # the smooth steering wheel: on or off, why it can't be, and the game it is in, by its process number
-        self.volant, self.souci, self.adouci, self.verrou = VOLANT.exists(), '', 0, threading.Lock()
+        # the smooth steering wheel: its setting (0: off), why it can't be, and the game it is in, by its process number
+        self.volant, self.souci, self.adouci, self.verrou = volant_garde(), '', 0, threading.Lock()
         # on show: the page, that of the stations, the list of languages; s: what the PC part says; vif: until when it is asked often
         self.page, self.feuille, self.depliee, self.visible, self.s, self.style, self.vif = 'musique', 0, False, False, {}, 'a', 0
         self.titre, self.detail, self.couleur, self.temoin, self.action, self.retirable = '', '', CLAIR, False, '', False
@@ -812,16 +821,21 @@ class Fenetre:
         self.entete('Réglages')
         y, x1 = HAUT_PAGE, PAGE[2] - 26
         for nom, h in rangs:
-            retrait, bascule = nom == 'Retirer du jeu' and self.retrait, nom.startswith('Volant')
-            self.dire(PAGE[0] + 26, y + h / 2 - 12 * bascule, self.tr('Tout retirer du jeu ?' if retrait else nom), 'ligne')
+            retrait, vitesses = nom == 'Retirer du jeu' and self.retrait, nom.startswith('Volant')
+            self.dire(PAGE[0] + 26, y + h / 2 - 12 * vitesses, self.tr('Tout retirer du jeu ?' if retrait else nom), 'ligne')
             if nom == 'Style':
                 for j, l in enumerate('ab'):
                     x = x1 - 318 + 166 * j
                     self.zone('style ' + l, x, y + h / 2 - 42, 152, 84, lambda l=l: self.ordonner('garde style ' + l), 'style', l, self.style == l, rayon=20)
                     self.dire(x + 132, y + h / 2, l.upper(), 'heure', ancre='center')
-            elif bascule:
-                self.dire(PAGE[0] + 26, y + h / 2 + 13, self.tr(self.souci or 'Seulement l’image : la conduite ne change pas.'), 'petit', AMBRE if self.souci else CLAIR)
-                self.zone('volant', x1 - 60, y + h / 2 - 17, 60, 34, self.changer_volant, 'bascule', self.volant, rayon=17)
+            elif vitesses:
+                self.dire(PAGE[0] + 26, y + h / 2 + 13, self.tr(self.souci or '1 = le plus vif, 5 = le plus doux.'), 'petit', AMBRE if self.souci else CLAIR)
+                x = x1 - 56 - 48 * len(volant.RESTES)
+                for n in range(len(volant.RESTES) + 1):
+                    w, ici = 40 if n else 56, n == self.volant
+                    self.zone(f'volant {n}', x, y + h / 2 - 18, w, 36, lambda n=n: self.changer_volant(n), 'aplat', w, 36, 18, BLANC, 1.0 if ici else .13, 0.0, rayon=18)
+                    self.dire(x + w / 2, y + h / 2, str(n) if n else self.tr('Non'), 'bouton', ENCRE if ici else BLANC, 'center')
+                    x += w + 8
             else:
                 mot = self.tr('Ouvrir' if nom == 'Journal' else 'Oui, tout retirer' if retrait else 'Désinstaller')
                 w = round(self.large(mot, 'bouton')) + 48
@@ -975,29 +989,29 @@ class Fenetre:
 
     # the steering wheel the game draws
 
-    def changer_volant(self):
-        self.volant, self.souci = not self.volant, ''
+    def changer_volant(self, n):
+        self.volant, self.souci = n, ''
         with contextlib.suppress(OSError):
-            if self.volant:
+            if n:
                 VOLANT.parent.mkdir(parents=True, exist_ok=True)
-                VOLANT.touch()
+                VOLANT.write_text(str(n), encoding='utf-8')
             else:
                 VOLANT.unlink()
         if self.joue:
             threading.Thread(target=self.adoucir, args=(self.joue,), daemon=True).start()
 
     def adoucir(self, jeu):
-        """In that game, as the switch is now: one at a time, so the last one asked for is the one that stays."""
+        """In that game, as it is set now: one at a time, so the last one asked for is the one that stays."""
         with self.verrou:
-            doux, fait, souci = self.volant, True, ''
+            n, fait, souci = self.volant, True, ''
             try:
-                volant.regler(jeu, doux)
-                mot = 'fluide' if doux else 'comme d’origine'
+                volant.regler(jeu, volant.RESTES[n - 1] if n else None)
+                mot = f'réglage {n}' if n else 'comme d’origine'
             except LookupError as e:
                 souci, mot = 'Pas possible avec cette version du jeu.', e
             except OSError as e:  # one that has just started or closed, too: tried again in two seconds
                 fait, souci, mot = False, 'Windows refuse l’accès au jeu.' if inst.crochet.game_running() == jeu else '', e
-            self.adouci, self.souci = jeu * (doux and fait), souci * doux
+            self.adouci, self.souci = jeu if n and fait else 0, souci if n else ''
             self.entendre(f'Volant : {mot}')
 
     # new versions
@@ -1088,7 +1102,7 @@ class Fenetre:
             self.entendre(bilan)
         if quoi == 'installer':
             self.garder_langue()  # taking the app out had removed it
-        self.volant = VOLANT.exists()  # and this
+        self.volant = volant_garde()  # and this
         if quoi == 'installer' and self.poses == N:
             self.balayer([N, 0, N, 0, N, N, N], 90)
         else:

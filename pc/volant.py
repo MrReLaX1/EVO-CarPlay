@@ -23,7 +23,7 @@ PASSAGE = re.compile(
     rb'\xc5\xfa\x10\x86..\0\0\xc5\xfa\x5c\xcb'  # the others': how far the last angle drawn is from this one...
     rb'\xc5\xf2\x59(?P<reste>\x96..\0\0|\x15....)'  # ...times what is left of it at each step: the car's own .95, or a constant's address
     rb'\xc5\xea\x58\xdb', re.S)               # ...is added back
-RESTE = struct.pack('<f', .97)  # 333 steps a second: 0.22 s from 10 to 90 % of the way, when .95 takes 0.13 s
+RESTES = .93, .95, .97, .98, .99  # the settings: at 333 steps a second, 0.09, 0.13, 0.22, 0.33 and 0.66 s from 10 to 90 % of the way
 
 
 class Module(ctypes.Structure):
@@ -60,7 +60,7 @@ def module(k, pid):
 
 @functools.lru_cache(1)
 def passage(fichier, _):
-    """In that program: (where the passage starts, its bytes, the ones that smooth the player's car too). _: its date, for an update to be seen."""
+    """In that program: (where the passage starts, its bytes, for each of RESTES the ones that smooth the player's car too). _: its date, for an update to be seen."""
     with open(fichier, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
         pe, = struct.unpack_from('<I', m, 0x3c)
         n, options = struct.unpack_from('<H12xH', m, pe + 6)
@@ -73,25 +73,29 @@ def passage(fichier, _):
         if len(trouves) != 1:
             raise LookupError('version du jeu inconnue')
         t = trouves[0]
-        ici, avant, apres = t.start() - debut + place, t[0], bytearray(t[0])
-        apres[t.start('saut') - t.start()] = 0xeb
+        ici, avant, apres = t.start() - debut + place, t[0], {}
+        saut, i = t.start('saut') - t.start(), t.start('reste') - t.start()
         place, debut, fin = sections[b'.rdata']
-        p = m.find(RESTE, debut, fin)
-        while p >= 0 and p % 4:
-            p = m.find(RESTE, p + 1, fin)
-        if p >= 0:  # else the game's own .95 will do
-            i = t.start('reste') - t.start()
-            apres[i:i + 5] = b'\x15' + struct.pack('<i', p - debut + place - (ici + i + 5))
-    return ici, avant, bytes(apres)
+        for reste in RESTES:  # a number the program already holds
+            p = m.find(struct.pack('<f', reste), debut, fin)
+            while p >= 0 and p % 4:
+                p = m.find(struct.pack('<f', reste), p + 1, fin)
+            if p < 0:
+                raise LookupError('version du jeu inconnue')
+            octets = bytearray(avant)
+            octets[saut] = 0xeb
+            octets[i:i + 5] = b'\x15' + struct.pack('<i', p - debut + place - (ici + i + 5))
+            apres[reste] = bytes(octets)
+    return ici, avant, apres
 
 
-def regler(pid, doux):
-    """Smooths the player's drawn wheel in the running game, or puts the game's own way back. LookupError: a version of the game where that
+def regler(pid, reste):
+    """Smooths the player's drawn wheel in the running game, by one of RESTES, or puts the game's own way back (None). LookupError: a version of the game where that
     code is not to be found; OSError: a game that can't be reached. Nothing is written in either case."""
     k = windows()
     base, fichier = module(k, pid)
     ici, avant, apres = passage(fichier, os.stat(fichier).st_mtime_ns)
-    ici, veut = base + ici, apres if doux else avant
+    ici, veut = base + ici, apres[reste] if reste else avant
     jeu = k.OpenProcess(0x838, False, pid)  # its memory to change (8), read (10) and write (20), and to hold it (800)
     if not jeu:
         raise OSError('jeu inaccessible')

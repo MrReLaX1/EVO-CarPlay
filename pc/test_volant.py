@@ -45,7 +45,7 @@ def enfant():
             struct.pack_into('<?', auto, joueur, c_est_lui)
             for place, v in ((butee, 320), (direction, 1), (reste, .95)):
                 struct.pack_into('<f', auto, place, v)
-            for _ in range(400):
+            for _ in range(1000):
                 dessiner(auto, dessin)
                 parts.append(struct.unpack_from('<f', dessin, angle)[0] / 320)
             assert .999 < parts[-1] <= 1.001
@@ -69,16 +69,17 @@ def dire(ordre):
 
 def refuse(pid, erreur):
     try:
-        volant.regler(pid, True)
+        volant.regler(pid, .97)
     except erreur:
         return True
 
 
 try:
     assert dire('relire') == AVANT.hex() and dire('mesurer') == '0 42'  # the player's wheel jumps, the others' take their time
-    for doux in (False, True, True, False, True, False):
-        volant.regler(p.pid, doux)
-        assert dire('mesurer') == ('72 72' if doux else '0 42'), doux
+    for reste in (None, *volant.RESTES, .99, None, .97, None):  # from any of them to any other
+        volant.regler(p.pid, reste)
+        pas = sum(.1 < 1 - reste ** n < .9 for n in range(1, 1001)) if reste else 0
+        assert dire('mesurer') == (f'{pas} {pas}' if reste else '0 42'), reste
     assert dire('relire') == AVANT.hex()
     autre = dire('changer')
     assert autre != AVANT.hex() and refuse(p.pid, LookupError) and dire('relire') == autre  # not written in what it doesn't know

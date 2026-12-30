@@ -1,7 +1,7 @@
 """Self-check for evo_carplay.py on a fake game, its window never shown: its buttons put the app in the game and take it
 out, the PC part follows (it reads Windows' real player, and is never told anything here), what is clicked for the music, the
-radio or the style is asked in the words of the car's screen, and the steering wheel is only touched once its switch is on (test_volant.py
-does the rest). Writes only in the work folder.
+radio or the style is asked in the words of the car's screen, and the steering wheel is only touched once one of its settings is picked
+(test_volant.py does the rest). Writes only in the work folder.
 usage: py -3.14 test_evo_carplay.py <a real page> <empty work folder>"""
 import hashlib
 import json
@@ -67,8 +67,8 @@ assert 'journal' in f.zones and 'retirer' not in f.zones and 'style a' not in f.
 regles, refus = [], []
 
 
-def regler(jeu, doux):  # the running game: a made-up one
-    regles.append((jeu, doux))
+def regler(jeu, reste):  # the running game: a made-up one
+    regles.append((jeu, reste))
     if refus:
         raise refus[0]
 
@@ -83,26 +83,32 @@ assert not f.volant and not evo.VOLANT.exists()  # the smooth wheel is off until
 inst.crochet.game_running = lambda: 7
 deux_secondes()
 assert not regles
-clic('volant')
-attendre(lambda: regles == [(7, True)])
-assert f.volant and evo.VOLANT.exists()
+clic('volant 3')
+attendre(lambda: regles == [(7, .97)])
+assert f.volant == 3 == evo.volant_garde()
 deux_secondes()
 assert len(regles) == 1  # done once in that game
 inst.crochet.game_running = lambda: 8
-attendre(lambda: regles[1:] == [(8, True)])  # and again in the next one
-clic('volant')
-attendre(lambda: regles[2:] == [(8, False)])
-assert not f.volant and not evo.VOLANT.exists()
+attendre(lambda: regles[1:] == [(8, .97)])  # and again in the next one
+for n, reste in enumerate(evo.volant.RESTES, 1):  # from one to the other while it runs
+    clic(f'volant {n}')
+    attendre(lambda: regles[-1] == (8, reste))
+    assert f.volant == n == evo.volant_garde()
+evo.VOLANT.write_text('')
+assert evo.volant_garde() == 3  # what the 4.4 left
+clic('volant 0')
+attendre(lambda: regles[-1] == (8, None))
+assert not f.volant and not evo.VOLANT.exists() and not evo.volant_garde()
 for refus[:], mot, fois in (([LookupError('x')], 'Pas possible avec cette version du jeu.', 1), ([OSError('x')], 'Windows refuse l’accès au jeu.', 2)):
     del regles[:]
-    clic('volant')
+    clic('volant 5')
     attendre(lambda: mot in textes())
     deux_secondes()
-    assert len(regles) == fois and {r[1] for r in regles} == {True}  # an unknown version stays so, a game that starts is tried again
-    clic('volant')
-    attendre(lambda: regles[-1] == (8, False) and mot not in textes())
+    assert len(regles) == fois and {r[1] for r in regles} == {.99}  # an unknown version stays so, a game that starts is tried again
+    clic('volant 0')
+    attendre(lambda: regles[-1] == (8, None) and mot not in textes())
 del refus[:]
-clic('volant')  # left on: taking the app out turns it off
+clic('volant 2')  # left on: taking the app out turns it off
 inst.crochet.game_running = lambda: True
 clic('action')
 attendre(lambda: detail() == 'Ferme le jeu d’abord.')
